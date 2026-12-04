@@ -1,0 +1,7 @@
+/target/
+*.log
+*.log.1
+/datadir/
+.env
+.cookie
+wallet-*.txt

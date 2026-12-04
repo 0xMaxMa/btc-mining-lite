@@ -1,0 +1,56 @@
+services:
+  node:
+    build:
+      context: .
+      target: node
+    command:
+      - bitcoind
+      - -datadir=/data/node
+      - -chain=${BITCOIN_CHAIN:-main}
+      - -prune=2048
+      - -dbcache=256
+      - -par=1
+      - -listen=0
+      - -disablewallet=1
+      - -maxconnections=12
+    volumes:
+      - type: bind
+        source: ${STATE_DIR:-./datadir}/node
+        target: /data/node
+        bind:
+          create_host_path: false
+    healthcheck:
+      test: ["CMD", "bitcoin-cli", "-datadir=/data/node", "-chain=${BITCOIN_CHAIN:-main}", "getblockcount"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    restart: unless-stopped
+    stop_grace_period: 5m
+
+  miner:
+    build:
+      context: .
+      target: miner
+    network_mode: service:node
+    depends_on:
+      node:
+        condition: service_healthy
+        restart: true
+    environment:
+      TERM: xterm-256color
+      BITCOIN_CHAIN: ${BITCOIN_CHAIN:-main}
+      CORES: ${CORES:-1}
+      CPU_PERCENT: ${CPU_PERCENT:-25}
+      BTC_ADDRESS: ${BTC_ADDRESS:-}
+    volumes:
+      - type: bind
+        source: ${STATE_DIR:-./datadir}
+        target: /data
+        bind:
+          create_host_path: false
+    logging:
+      driver: local
+    stdin_open: true
+    tty: true
+    restart: unless-stopped

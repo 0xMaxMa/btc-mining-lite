@@ -1,0 +1,8 @@
+**
+!Cargo.toml
+!Cargo.lock
+!src/
+!src/*.rs
+!scripts/
+!scripts/docker-as-owner.sh
+!scripts/docker-miner.sh

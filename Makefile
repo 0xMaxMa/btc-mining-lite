@@ -1,0 +1,55 @@
+.DEFAULT_GOAL := help
+
+NETWORK ?= mainnet
+CORES ?= 1
+CPU_PERCENT ?= 25
+STATE_DIR ?= $(CURDIR)/datadir
+WALLET_FILE ?= $(STATE_DIR)/wallet-$(NETWORK).txt
+LOG_FILE ?= $(STATE_DIR)/miner-$(NETWORK).log
+export NETWORK CORES CPU_PERCENT STATE_DIR WALLET_FILE LOG_FILE
+export BTC_ADDRESS RPC_URL COOKIE
+
+.PHONY: help build check create-wallet run background logs
+help: ## Show commands and settings
+	@awk 'BEGIN {print "btc-mining-lite\n"} /^[a-z-]+:.*## / {split($$0, a, "## "); split(a[1], b, ":"); printf "  %-15s %s\n", b[1], a[2]}' "$(firstword $(MAKEFILE_LIST))"
+	@printf '\n  NETWORK=mainnet|testnet|testnet4|regtest   CORES=1   CPU_PERCENT=25\n  WALLET_FILE, BTC_ADDRESS, RPC_URL, COOKIE and LOG_FILE override defaults.\n  Example: make run CORES=2 CPU_PERCENT=20\n'
+
+build: ## Build the optimized CLI
+	@cargo build --release --locked
+
+check: ## Check formatting, lint and run tests
+	@cargo fmt --check
+	@cargo clippy --all-targets --locked -- -D warnings
+	@cargo test --locked
+
+create-wallet: build ## Generate a private 24-word seed file and print its receiving address
+	@umask 077; mkdir -p "$$STATE_DIR" && exec ./target/release/btc-mining-lite create-wallet --network "$$NETWORK" --output "$$WALLET_FILE"
+
+run background: build
+	@set -eu; umask 077; mkdir -p "$$STATE_DIR"; \
+	address=$${BTC_ADDRESS:-}; \
+	if [ -z "$$address" ] && [ -r "$$WALLET_FILE" ]; then address=$$(awk -F= '$$1 == "address" {print $$2; exit}' "$$WALLET_FILE"); fi; \
+	if [ -z "$$address" ]; then echo 'Set BTC_ADDRESS or run make create-wallet first.' >&2; exit 2; fi; \
+	set -- --network "$$NETWORK" --address "$$address" --cores "$$CORES" --cpu-percent "$$CPU_PERCENT" --log-file "$$LOG_FILE"; \
+	if [ -n "$${RPC_URL:-}" ]; then set -- "$$@" --rpc-url "$$RPC_URL"; fi; \
+	if [ -n "$${COOKIE:-}" ]; then set -- "$$@" --cookie "$$COOKIE"; \
+	elif [ "$$NETWORK" = mainnet ] && [ -d "$$STATE_DIR/node" ] && [ -z "$${RPC_URL:-}$${BTC_RPC_USER:-}$${BTC_RPC_PASSWORD:-}" ]; then set -- "$$@" --cookie "$$STATE_DIR/node/.cookie"; fi; \
+	if [ "$@" = background ]; then set -- "$$@" --background; fi; \
+	exec ./target/release/btc-mining-lite "$$@"
+
+run: ## Mine with the single-screen dashboard and a rotating log
+background: ## Start a detached miner and print its PID and stop command
+
+logs: ## Follow the miner log across rotation
+	@tail -F "$$LOG_FILE"
+
+.PHONY: solo
+solo: build ## Start a local pruned mainnet node, wallet and solo dashboard in one command
+	@sh scripts/solo.sh
+
+.PHONY: docker-up docker-down
+docker-up: ## Start the Docker node and miner with the project data directory
+	@umask 077; mkdir -p "$$STATE_DIR/node" && docker compose up -d --build --wait
+
+docker-down: ## Stop the Docker miner and node, preserving their bind-mounted files
+	@docker compose down
