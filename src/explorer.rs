@@ -99,9 +99,10 @@ pub fn observe(
         if stopping.load(Relaxed) {
             break;
         }
-        if tip != Some(hash) || recent.len() != height.min(3) as usize {
+        let count = height.min(crate::HISTORY_ROWS as u32);
+        if tip != Some(hash) || recent.len() != count as usize {
             recent.clear();
-            for depth in 0..height.min(3) {
+            for depth in 0..count {
                 if stopping.load(Relaxed) {
                     return;
                 }

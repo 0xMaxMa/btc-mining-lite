@@ -1,4 +1,5 @@
 use crate::{
+    HISTORY_ROWS,
     explorer::{Candidate, Explorer},
     host::{Host, meter},
 };
@@ -161,7 +162,10 @@ impl Dashboard<'_> {
             .map(str::to_owned)
             .collect();
         let events: Vec<_> = self.activity.iter().cloned().collect();
-        if width < 70 || rows < 21 {
+        let paired_history = width >= 70 && rows < 27;
+        let history_height = (HISTORY_ROWS + 2) * if paired_history { 1 } else { 2 };
+        let upper_height = rows.saturating_sub(1 + history_height);
+        if width < 70 || upper_height < 12 {
             // Short terminals retain every category, with compact rows in each panel.
             let host = vec![
                 self.host.summary(),
@@ -171,7 +175,6 @@ impl Dashboard<'_> {
                     self.accepted, self.rejected
                 ),
             ];
-            lines.extend(card("SYSTEM / MINER", 73, width, 3, &host));
             let compact = vec![
                 self.sync
                     .map(SyncProgress::summary)
@@ -181,23 +184,21 @@ impl Dashboard<'_> {
                     .unwrap_or_else(|| candidate[0].clone()),
                 format!("Mempool   {}", self.explorer.pool_line()),
             ];
-            lines.extend(card("NODE / CANDIDATE", 111, width, 3, &compact));
-            lines.extend(card(
-                "RECENT BLOCKS",
-                141,
-                width,
-                recent.len().min(3),
-                &recent,
-            ));
-            lines.extend(card(
-                "ACTIVITY",
-                109,
-                width,
-                1,
-                &events[events.len().saturating_sub(1)..],
-            ));
+            if width >= 70 {
+                lines.extend(pair(
+                    card("SYSTEM / MINER", 73, left, 3, &host),
+                    card("NODE / CANDIDATE", 111, right, 3, &compact),
+                ));
+            } else if upper_height >= 10 {
+                lines.extend(card("SYSTEM / MINER", 73, width, 3, &host));
+                lines.extend(card("NODE / CANDIDATE", 111, width, 3, &compact));
+            } else {
+                lines.extend(host.into_iter().chain(compact).take(upper_height));
+            }
         } else {
-            let host_rows = rows.saturating_sub(20).clamp(4, 9);
+            let gaps = usize::from(rows >= 30) * 2;
+            let mid_rows = node.len().max(candidate.len());
+            let host_rows = upper_height.saturating_sub(mid_rows + 4 + gaps).clamp(4, 9);
             let host = self.host.panel(left.saturating_sub(4), host_rows);
             let top_rows = host.len().max(mining.len());
             lines.extend(pair(
@@ -207,7 +208,6 @@ impl Dashboard<'_> {
             if rows >= 30 {
                 lines.push(String::new());
             }
-            let mid_rows = node.len().max(candidate.len());
             lines.extend(pair(
                 card("BITCOIN CORE", 111, left, mid_rows, &node),
                 card("CANDIDATE BLOCK", 215, right, mid_rows, &candidate),
@@ -215,14 +215,20 @@ impl Dashboard<'_> {
             if rows >= 30 {
                 lines.push(String::new());
             }
-            lines.extend(card(
-                "RECENT BLOCKS · TX / MEDIAN RATE / FEES / AGE",
-                141,
-                width,
-                recent.len(),
-                &recent,
+        }
+        if paired_history {
+            lines.extend(pair(
+                card("RECENT BLOCKS", 141, left, HISTORY_ROWS, &recent),
+                card("ACTIVITY · UTC", 109, right, HISTORY_ROWS, &events),
             ));
-            lines.extend(card("ACTIVITY · UTC", 109, width, events.len(), &events));
+        } else {
+            let title = if width >= 70 {
+                "RECENT BLOCKS · TX / MEDIAN RATE / FEES / AGE"
+            } else {
+                "RECENT BLOCKS"
+            };
+            lines.extend(card(title, 141, width, HISTORY_ROWS, &recent));
+            lines.extend(card("ACTIVITY · UTC", 109, width, HISTORY_ROWS, &events));
         }
         let margin = " ".repeat(cols.saturating_sub(width) / 2);
         lines

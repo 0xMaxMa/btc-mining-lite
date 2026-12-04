@@ -16,7 +16,7 @@ make solo
 
 Bitcoin Core เก็บไฟล์บล็อกแบบ pruned เป้าหมาย 2 GiB และใช้ดิสก์เพิ่มสำหรับฐานข้อมูล UTXO กับดัชนี ตั้ง dbcache 256 MiB, script verification 1 thread และลดลำดับความสำคัญของโหนด ระบบยังต้องดาวน์โหลดและตรวจบล็อกย้อนหลังหลายร้อย GB ในการซิงก์ครั้งแรก เวลาจริงขึ้นกับเครือข่ายและดิสก์ เมื่อปิดแล้วเปิดใหม่ Bitcoin Core ซิงก์ต่อจากข้อมูลใน `./datadir/node` [ข้อมูลการซิงก์และพื้นที่ของ Bitcoin Core](https://bitcoincore.org/en/download/)
 
-Dashboard แสดง `SYNCING` พร้อมความคืบหน้า เมื่อโหนดพร้อม CLI จะขอ template และเปลี่ยนเป็น `MINING` อัตโนมัติ ดู CPU/RAM, miner, candidate block, รางวัลรวมค่าธรรมเนียม, mempool และ 3 บล็อกล่าสุดในหน้าเดียว ข้อมูลทั้งหมดมาจากเครื่องและโหนดของคุณ อัตราค่าธรรมเนียมในตารางใช้เปอร์เซ็นไทล์ที่ 50 ถ่วงน้ำหนักตามขนาดธุรกรรม [Bitcoin Core getblockstats](https://bitcoincore.org/en/doc/29.0.0/rpc/blockchain/getblockstats/)
+Dashboard แสดง `SYNCING` พร้อมความคืบหน้า เมื่อโหนดพร้อม CLI จะขอ template และเปลี่ยนเป็น `MINING` อัตโนมัติ ดู CPU/RAM, miner, candidate block, รางวัลรวมค่าธรรมเนียม, mempool, 5 บล็อกล่าสุด และ 5 เหตุการณ์ล่าสุดในหน้าเดียว ข้อมูลทั้งหมดมาจากเครื่องและโหนดของคุณ อัตราค่าธรรมเนียมในตารางใช้เปอร์เซ็นไทล์ที่ 50 ถ่วงน้ำหนักตามขนาดธุรกรรม [Bitcoin Core getblockstats](https://bitcoincore.org/en/doc/29.0.0/rpc/blockchain/getblockstats/)
 
 ใน tmux กด Ctrl+B แล้วกด D เพื่อออกโดยปล่อยให้รันต่อ กลับด้วย `tmux attach -t btc-mining-lite` กด Ctrl+C ใน dashboard เพื่อหยุด miner และสั่ง `bitcoin-cli -datadir="$PWD/datadir/node" stop` เพื่อหยุดโหนด หากใช้ไบนารีที่ดาวน์โหลดอัตโนมัติ คำสั่ง bitcoin-cli อยู่ใน `./datadir/bitcoin-32.1/bin/`
 

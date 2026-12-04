@@ -28,6 +28,8 @@ use std::{
 };
 use url::Url;
 
+const HISTORY_ROWS: usize = 5;
+
 #[derive(Clone, Copy, ValueEnum)]
 enum Chain {
     Mainnet,

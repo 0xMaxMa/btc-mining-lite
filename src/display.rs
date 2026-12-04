@@ -118,7 +118,7 @@ impl Display {
                 self.close_panel();
                 eprintln!("{line}");
             } else if kind != "STATUS" {
-                if self.activity.len() == 2 {
+                if self.activity.len() == crate::HISTORY_ROWS {
                     self.activity.pop_front();
                 }
                 self.activity
