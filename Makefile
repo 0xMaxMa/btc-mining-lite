@@ -47,9 +47,12 @@ logs: ## Follow the miner log across rotation
 solo: build ## Start a local pruned mainnet node, wallet and solo dashboard in one command
 	@sh scripts/solo.sh
 
-.PHONY: docker-up docker-down
+.PHONY: docker-up docker-stat docker-down
 docker-up: ## Start the Docker node and miner with the project data directory
 	@umask 077; mkdir -p "$$STATE_DIR/node" && docker compose up -d --build --wait
+
+docker-stat: ## Attach to the miner dashboard (detach with Ctrl+P then Ctrl+Q)
+	@docker compose attach --detach-keys=ctrl-p,ctrl-q miner
 
 docker-down: ## Stop the Docker miner and node, preserving their bind-mounted files
 	@docker compose down

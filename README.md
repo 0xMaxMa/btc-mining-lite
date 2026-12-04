@@ -39,13 +39,13 @@ CORES=2 CPU_PERCENT=20 docker compose up -d --build --wait
 
 | การใช้งาน | คำสั่ง |
 | --- | --- |
-| ดู dashboard | `docker compose attach miner` (ออกด้วย Ctrl+P แล้ว Ctrl+Q) |
+| ดู dashboard | `make docker-stat` (ออกด้วย Ctrl+P แล้ว Ctrl+Q เพื่อให้ miner ขุดต่อ) |
 | ดู log แบบข้อความ | `tail -F ./datadir/miner-mainnet.log` |
 | ตรวจโหนดและความสูงบล็อก | `docker compose exec node bitcoin-cli -datadir=/data/node getblockchaininfo` |
 | หยุดทั้งสอง container | `docker compose down` |
 | ใช้ไดเรกทอรีอื่น | `make docker-up STATE_DIR=/path/to/datadir` |
 
-ทั้งสอง container ติดต่อ RPC ผ่าน loopback และ cookie ใน volume ข้อมูลเชน กระเป๋า และ log ยังคงอยู่บน host หลัง `docker compose down` บน Docker Desktop ค่า CPU/RAM ใน dashboard เป็นค่าของ Linux VM ที่รัน container
+miner ติดต่อ Bitcoin Core ผ่านชื่อ service `node` บนเครือข่ายภายใน Compose และยืนยันตัวตนด้วย cookie ใน volume พอร์ต RPC เปิดเฉพาะภายในเครือข่ายนี้ หาก subnet ชนกับเครือข่ายที่ใช้อยู่ กำหนด `BTC_RPC_SUBNET` ตอนเริ่ม Compose ข้อมูลเชน กระเป๋า และ log ยังคงอยู่บน host หลัง `docker compose down` บน Docker Desktop ค่า CPU/RAM ใน dashboard เป็นค่าของ Linux VM ที่รัน container
 
 ## Makefile และกระเป๋ารับรางวัล
 
