@@ -30,6 +30,8 @@ Compose รัน Bitcoin Core และ miner เป็นสอง container �
 make docker-up
 ```
 
+บน Windows ที่ใช้ Docker Desktop กับ Cygwin หรือ Git Bash ใช้คำสั่งเดียวกันได้ Make จะสร้างไดเรกทอรีด้วยพาธของ shell แล้วส่งพาธแบบ `C:/...` ให้ Docker Compose หากใช้รุ่นเดิมแล้วพบ `bind source path does not exist: /cygdrive/...` ให้รัน `make docker-up STATE_DIR=./datadir` จากไดเรกทอรีโปรเจกต์เพื่อใช้ข้อมูลเดิม
+
 Compose อ่านค่า worker จาก `./datadir/miner.json` เปลี่ยนค่าเฉพาะการรันครั้งนี้ได้ด้วย `make docker-up CORES=2 CPU_PERCENT=20` หรือรัน Docker Compose โดยตรงจากไดเรกทอรีโปรเจกต์
 
 ```sh

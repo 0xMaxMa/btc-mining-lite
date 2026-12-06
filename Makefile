@@ -51,10 +51,10 @@ solo: build config ## Start a local pruned mainnet node, wallet and solo dashboa
 
 .PHONY: docker-up docker-stat docker-down
 docker-up: config ## Start the Docker node and miner with the project data directory
-	@umask 077; mkdir -p "$$STATE_DIR/node" && BTC_BUDGET_REVISION=$$(cksum < "$$STATE_DIR/miner.json") docker compose up -d --build --wait
+	@umask 077; mkdir -p "$$STATE_DIR/node" && BTC_BUDGET_REVISION=$$(cksum < "$$STATE_DIR/miner.json") sh scripts/compose.sh up -d --build --wait
 
 docker-stat: ## Attach to the miner dashboard (detach with Ctrl+P then Ctrl+Q)
-	@docker compose attach --detach-keys=ctrl-p,ctrl-q miner
+	@sh scripts/compose.sh attach --detach-keys=ctrl-p,ctrl-q miner
 
 docker-down: ## Stop the Docker miner and node, preserving their bind-mounted files
-	@docker compose down
+	@sh scripts/compose.sh down
