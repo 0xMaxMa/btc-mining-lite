@@ -124,6 +124,8 @@ impl Dashboard<'_> {
         } else {
             node.insert(0, format!("Network   {}", self.network));
         }
+        let usage = self.explorer.usage.line();
+        node.push(usage.clone());
         let candidate = match self.work {
             Some(c) => vec![
                 format!("Height    #{}   ·   {} tx", c.height, c.txs),
@@ -165,7 +167,7 @@ impl Dashboard<'_> {
         let paired_history = width >= 70 && rows < 27;
         let history_height = (HISTORY_ROWS + 2) * if paired_history { 1 } else { 2 };
         let upper_height = rows.saturating_sub(1 + history_height);
-        if width < 70 || upper_height < 12 {
+        if width < 70 || upper_height < 8 + node.len().max(candidate.len()) {
             // Short terminals retain every category, with compact rows in each panel.
             let host = vec![
                 self.host.summary(),
@@ -182,16 +184,17 @@ impl Dashboard<'_> {
                 self.work
                     .map(|c| c.summary())
                     .unwrap_or_else(|| candidate[0].clone()),
+                usage,
                 format!("Mempool   {}", self.explorer.pool_line()),
             ];
             if width >= 70 {
                 lines.extend(pair(
-                    card("SYSTEM / MINER", 73, left, 3, &host),
-                    card("NODE / CANDIDATE", 111, right, 3, &compact),
+                    card("SYSTEM / MINER", 73, left, 4, &host),
+                    card("NODE / CANDIDATE", 111, right, 4, &compact),
                 ));
-            } else if upper_height >= 10 {
+            } else if upper_height >= 11 {
                 lines.extend(card("SYSTEM / MINER", 73, width, 3, &host));
-                lines.extend(card("NODE / CANDIDATE", 111, width, 3, &compact));
+                lines.extend(card("NODE / CANDIDATE", 111, width, 4, &compact));
             } else {
                 lines.extend(host.into_iter().chain(compact).take(upper_height));
             }
@@ -202,7 +205,13 @@ impl Dashboard<'_> {
             let host = self.host.panel(left.saturating_sub(4), host_rows);
             let top_rows = host.len().max(mining.len());
             lines.extend(pair(
-                card("SYSTEM", 73, left, top_rows, &host),
+                card(
+                    &format!("SYSTEM · {}", self.host.scope()),
+                    73,
+                    left,
+                    top_rows,
+                    &host,
+                ),
                 card("SOLO MINER", 78, right, top_rows, &mining),
             ));
             if rows >= 30 {

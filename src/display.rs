@@ -17,6 +17,21 @@ use std::{
     time::{Duration, Instant},
 };
 
+fn uptime(seconds: u64) -> String {
+    let days = seconds / 86400;
+    let clock = format!(
+        "{:02}h {:02}m {:02}s",
+        seconds / 3600 % 24,
+        seconds / 60 % 60,
+        seconds % 60
+    );
+    if days == 0 {
+        clock
+    } else {
+        format!("{days}d {clock}")
+    }
+}
+
 pub struct LogFile {
     path: PathBuf,
     file: File,
@@ -167,6 +182,7 @@ impl Display {
                 }
                 Ok(Update::Retry(reason)) => {
                     self.sync = None;
+                    self.explorer.usage = Default::default();
                     state = "RETRYING";
                     work = None;
                     self.event("RETRY", &reason)?;
@@ -200,8 +216,7 @@ impl Display {
             .iter()
             .map(|v| bars[(v / peak * 7.0).round() as usize])
             .collect();
-        let up = self.start.elapsed().as_secs();
-        let uptime = format!("{:02}h {:02}m {:02}s", up / 3600, up / 60 % 60, up % 60);
+        let uptime = uptime(self.start.elapsed().as_secs());
         let job = self
             .sync
             .as_ref()
@@ -266,5 +281,17 @@ impl Display {
 impl Drop for Display {
     fn drop(&mut self) {
         self.close_panel();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::uptime;
+
+    #[test]
+    fn uptime_wraps_hours_at_midnight() {
+        assert_eq!(uptime(86399), "23h 59m 59s");
+        assert_eq!(uptime(86400), "1d 00h 00m 00s");
+        assert_eq!(uptime(10 * 86400 + 3661), "10d 01h 01m 01s");
     }
 }

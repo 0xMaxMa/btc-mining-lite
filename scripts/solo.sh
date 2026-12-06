@@ -52,7 +52,9 @@ if [ -z "$address" ]; then
     fi
     address=$(awk -F= '$1 == "address" {print $2; exit}' "$WALLET_FILE")
 fi
-set -- "$miner" --network mainnet --address "$address" --cookie "$node/.cookie" --cores "$CORES" --cpu-percent "$CPU_PERCENT" --log-file "$LOG_FILE"
+set -- "$miner" --config "$STATE_DIR/miner.json" --network mainnet --address "$address" --cookie "$node/.cookie" --log-file "$LOG_FILE"
+if [ -n "${CORES:-}" ]; then set -- "$@" --cores "$CORES"; fi
+if [ -n "${CPU_PERCENT:-}" ]; then set -- "$@" --cpu-percent "$CPU_PERCENT"; fi
 if command -v tmux >/dev/null; then
     if ! tmux has-session -t "=$session" 2>/dev/null; then
         tmux new-session -d -s "$session" -n miner -c "$PWD" "$@"

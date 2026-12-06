@@ -1,12 +1,14 @@
+mod budget;
 mod dashboard;
 mod display;
 mod explorer;
 mod host;
 mod mining;
+mod node_usage;
 mod rpc;
 mod wallet;
 
-use anyhow::{Context, Result, bail, ensure};
+use anyhow::{Context, Result, bail};
 use bitcoin::{Address, Network, ScriptBuf};
 use clap::{Parser, Subcommand, ValueEnum};
 use display::{Display, LogFile, Update};
@@ -62,11 +64,14 @@ struct Args {
     #[arg(long, required = true)]
     address: Option<String>,
     /// Number of hashing workers (one logical CPU per worker at full load)
-    #[arg(long, default_value_t = 1)]
-    cores: usize,
+    #[arg(long)]
+    cores: Option<usize>,
     /// Target CPU duty cycle per worker (1-100)
-    #[arg(long, default_value_t = 25, value_parser = clap::value_parser!(u8).range(1..=100))]
-    cpu_percent: u8,
+    #[arg(long, value_parser = clap::value_parser!(u8).range(1..=100))]
+    cpu_percent: Option<u8>,
+    /// CPU budget configuration (default: STATE_DIR/miner.json, with STATE_DIR defaulting to ./datadir)
+    #[arg(long)]
+    config: Option<PathBuf>,
     #[arg(long, value_enum, default_value_t = Chain::Mainnet)]
     network: Chain,
     /// Bitcoin Core HTTP(S) endpoint (default: loopback, network-specific port)
@@ -239,9 +244,7 @@ fn coordinate(
                                 .max()
                                 .unwrap_or(0),
                         }))?;
-                        if info.blocks > 0 {
-                            let _ = explorer.try_send((info.blocks + 1, info.bestblockhash));
-                        }
+                        let _ = explorer.try_send((info.blocks + 1, info.bestblockhash));
                         return Ok(Duration::from_secs(15));
                     }
                 }
@@ -321,11 +324,8 @@ fn main() -> Result<()> {
         return Ok(());
     }
     let address = args.address.as_deref().context("specify --address")?;
-    let cpus = thread::available_parallelism()?.get();
-    ensure!(
-        (1..=cpus).contains(&args.cores),
-        "--cores must be between 1 and {cpus}"
-    );
+    let (cores, cpu_percent) =
+        budget::resolve(args.config.as_deref(), args.cores, args.cpu_percent)?;
     let (network, chain, port, subdir) = args.network.info();
     let payout = Address::from_str(address)?
         .require_network(network)?
@@ -334,13 +334,15 @@ fn main() -> Result<()> {
         .rpc_url
         .clone()
         .unwrap_or_else(|| format!("http://127.0.0.1:{port}").parse().unwrap());
-    let rpc = Rpc::new(url, credentials(&args, subdir)?)?;
+    let credentials = credentials(&args, subdir)?;
+    let node_usage = node_usage::Source::for_rpc(&url, &credentials);
+    let rpc = Rpc::new(url, credentials)?;
     #[cfg(unix)]
     if args.background {
         return detach(&args);
     }
     let log = args.log_file.as_deref().map(LogFile::open).transpose()?;
-    let settings = format!("{} × {}% CPU", args.cores, args.cpu_percent);
+    let settings = format!("{cores} × {cpu_percent}% CPU");
     let mut ui = Display::new(args.plain, log, settings.clone(), chain);
     let shared = Arc::new(Shared::new());
     let signal = shared.clone();
@@ -355,14 +357,16 @@ fn main() -> Result<()> {
     )?;
     let (tx, rx) = mpsc::channel();
     let result = thread::scope(|scope| {
-        for _ in 0..args.cores {
-            let (shared, tx, cpu) = (&*shared, tx.clone(), args.cpu_percent);
+        for _ in 0..cores {
+            let (shared, tx, cpu) = (&*shared, tx.clone(), cpu_percent);
             scope.spawn(move || mining::worker(shared, cpu, tx));
         }
         let (updates, events) = mpsc::channel();
         let (stats_tx, stats_rx) = mpsc::sync_channel(1);
         let stats_updates = updates.clone();
-        scope.spawn(|| explorer::observe(&rpc, stats_rx, stats_updates, &shared.stopping));
+        scope.spawn(|| {
+            explorer::observe(&rpc, node_usage, stats_rx, stats_updates, &shared.stopping)
+        });
         let coordinator =
             scope.spawn(|| coordinate(&args, &rpc, &payout, &shared, rx, updates, stats_tx));
         let displayed = ui.monitor(events, &shared.hashes);

@@ -22,7 +22,7 @@ services:
         bind:
           create_host_path: false
     healthcheck:
-      test: ["CMD", "bitcoin-cli", "-datadir=/data/node", "-chain=${BITCOIN_CHAIN:-main}", "getblockcount"]
+      test: ["CMD", "docker-as-owner", "node-health", "bitcoin-cli", "-datadir=/data/node", "-chain=${BITCOIN_CHAIN:-main}", "getblockcount"]
       interval: 10s
       timeout: 5s
       retries: 12
@@ -31,6 +31,8 @@ services:
     stop_grace_period: 5m
 
   miner:
+    labels:
+      btc-mining-lite.budget: "${BTC_BUDGET_REVISION:-}"
     build:
       context: .
       target: miner
@@ -41,8 +43,9 @@ services:
     environment:
       TERM: xterm-256color
       BITCOIN_CHAIN: ${BITCOIN_CHAIN:-main}
-      CORES: ${CORES:-1}
-      CPU_PERCENT: ${CPU_PERCENT:-25}
+      CORES: "${CORES:-}"
+      CPU_PERCENT: "${CPU_PERCENT:-}"
+      BTC_COMPOSE_MINER: "1"
       BTC_ADDRESS: ${BTC_ADDRESS:-}
     volumes:
       - type: bind

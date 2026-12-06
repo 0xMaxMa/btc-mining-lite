@@ -22,12 +22,23 @@ impl Host {
         }
     }
 
+    pub fn scope(&self) -> &'static str {
+        if crate::node_usage::compose_miner() {
+            "DOCKER LINUX"
+        } else if cfg!(target_os = "macos") {
+            "macOS"
+        } else {
+            std::env::consts::OS
+        }
+    }
+
     pub fn summary(&self) -> String {
         let Some(sys) = &self.system else {
             return "host metrics unavailable".into();
         };
         format!(
-            "host CPU {:.1}% | RAM {}",
+            "{} CPU {:.1}% | RAM {}",
+            self.scope(),
             sys.global_cpu_usage(),
             memory(sys)
         )

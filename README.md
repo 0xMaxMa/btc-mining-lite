@@ -30,7 +30,7 @@ Compose รัน Bitcoin Core และ miner เป็นสอง container �
 make docker-up
 ```
 
-ค่าเริ่มต้นคือ 1 worker ที่ 25% ต่อ worker เปลี่ยนได้ด้วย `make docker-up CORES=2 CPU_PERCENT=20` หรือรัน Docker Compose โดยตรงจากไดเรกทอรีโปรเจกต์
+Compose อ่านค่า worker จาก `./datadir/miner.json` เปลี่ยนค่าเฉพาะการรันครั้งนี้ได้ด้วย `make docker-up CORES=2 CPU_PERCENT=20` หรือรัน Docker Compose โดยตรงจากไดเรกทอรีโปรเจกต์
 
 ```sh
 (umask 077 && mkdir -p ./datadir/node)
@@ -71,6 +71,21 @@ cargo build --release --locked
 ตั้ง `BTC_ADDRESS` ให้เป็นที่อยู่รับรางวัลก่อนรัน ตัวอย่างนี้ใช้ 1 worker โดยให้ขุดประมาณ 25% ของเวลาหนึ่ง logical core หน้าจอ terminal อ่าน CPU รวมของเครื่อง, CPU แยกตาม logical core และ RAM ที่ใช้เทียบกับ RAM ทั้งหมดทุกวินาที แถบ CPU เปลี่ยนจากสีเขียวเป็นเหลืองและแดงตามการใช้งาน หากหน้าจอแสดงไม่ครบทุก core โปรแกรมเลือกแสดง core ที่ใช้งานสูงสุด ส่วนการขุดแสดงอัตราแฮชรายวินาที กราฟย้อนหลัง 24 ตัวอย่าง ความสูงบล็อก จำนวนธุรกรรม บล็อกที่โหนดรับหรือปฏิเสธ และเวลาที่รัน หยุดด้วย Ctrl+C
 
 ## ปรับ CPU และรันเบื้องหลัง
+
+แก้ `./datadir/miner.json` เพื่อบันทึกจำนวน worker และเปอร์เซ็นต์ CPU ต่อ worker โดย Make และ Docker สร้างไฟล์ให้เมื่อเริ่ม miner ครั้งแรก หรือใช้ `make config` เพื่อสร้างก่อนรัน หากกำหนด `STATE_DIR` ไฟล์จะอยู่ที่ `$STATE_DIR/miner.json` ค่าเริ่มต้นคือ
+
+```json
+{
+  "CORES": 1,
+  "CPU_PERCENT": 25
+}
+```
+
+`make run`, `make background`, `make solo` และ `make docker-up` ใช้ไฟล์เดียวกัน เช่น ถ้าบันทึก `CORES` เป็น 4 แล้วรัน `make docker-up CPU_PERCENT=20` จะได้ 4 workers ที่ 20% ต่อ worker โปรแกรมอ่านค่าตอนเริ่ม miner หลังแก้ไฟล์ให้รัน `make docker-up` อีกครั้ง สำหรับ native ให้เปิด miner ใหม่ (`make solo` จะกลับเข้า tmux เดิมถ้า session ยังอยู่) ถ้าใช้ Compose โดยตรงให้รัน `docker compose up -d --force-recreate --no-deps miner` เพื่อใช้ไฟล์ที่แก้
+
+เมื่อเรียกไบนารีโดยตรง ลำดับของแต่ละค่าคือ flag `--cores` หรือ `--cpu-percent` ก่อนตัวแปรแวดล้อม ก่อนค่าในไฟล์ และสุดท้ายคือ 1 และ 25 ตามลำดับ โปรแกรมอ่าน `$STATE_DIR/miner.json` โดยใช้ `./datadir/miner.json` เป็นค่าปริยาย หรือเลือกเองด้วย `--config /path/to/miner.json`
+
+ในกล่อง **SYSTEM** ค่า CPU และ RAM รวมทุกโปรเซสของระบบที่ miner มองเห็น บน macOS แบบ native คือทั้ง Mac ส่วน Docker Desktop คือ Linux VM ที่ Docker ใช้ กล่อง **BITCOIN CORE** แสดง RAM ของโปรเซสโหนด โดย Linux และ Docker อ่าน `RssAnon` ซึ่งเป็นหน่วยความจำที่อยู่ใน RAM และไม่ได้อิงไฟล์ จึงแยกหน้าไฟล์ฐานข้อมูลที่ระบบเก็บไว้ใน RAM ออก ส่วน macOS แบบ native อ่าน `phys_footprint` ซึ่งอาจรวมหน่วยความจำที่ถูกบีบอัด ช่อง Disk วัดพื้นที่ที่ไดเรกทอรีข้อมูลเชนใช้ รวม blocks และ chainstate โดยสำรวจดิสก์ไม่เกินหนึ่งครั้งต่อสองนาที หากเชื่อมต่อโหนดระยะไกลหรืออ่านข้อมูลไม่ได้ จะแสดง `n/a` ส่วน **Uptime** เป็นเวลาตั้งแต่เริ่ม miner และแสดงวันเมื่อครบ 24 ชั่วโมง
 
 ```sh
 ./target/release/btc-mining-lite --address "$BTC_ADDRESS" \

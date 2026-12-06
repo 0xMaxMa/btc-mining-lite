@@ -1,8 +1,6 @@
 .DEFAULT_GOAL := help
 
 NETWORK ?= mainnet
-CORES ?= 1
-CPU_PERCENT ?= 25
 STATE_DIR ?= $(CURDIR)/datadir
 WALLET_FILE ?= $(STATE_DIR)/wallet-$(NETWORK).txt
 LOG_FILE ?= $(STATE_DIR)/miner-$(NETWORK).log
@@ -12,7 +10,7 @@ export BTC_ADDRESS RPC_URL COOKIE
 .PHONY: help build check create-wallet run background logs
 help: ## Show commands and settings
 	@awk 'BEGIN {print "btc-mining-lite\n"} /^[a-z-]+:.*## / {split($$0, a, "## "); split(a[1], b, ":"); printf "  %-15s %s\n", b[1], a[2]}' "$(firstword $(MAKEFILE_LIST))"
-	@printf '\n  NETWORK=mainnet|testnet|testnet4|regtest   CORES=1   CPU_PERCENT=25\n  WALLET_FILE, BTC_ADDRESS, RPC_URL, COOKIE and LOG_FILE override defaults.\n  Example: make run CORES=2 CPU_PERCENT=20\n'
+	@printf '\n  NETWORK=mainnet|testnet|testnet4|regtest   CPU defaults from STATE_DIR/miner.json (CORES and CPU_PERCENT override)\n  WALLET_FILE, BTC_ADDRESS, RPC_URL, COOKIE and LOG_FILE override defaults.\n  Example: make run CORES=2 CPU_PERCENT=20\n'
 
 build: ## Build the optimized CLI
 	@cargo build --release --locked
@@ -25,12 +23,16 @@ check: ## Check formatting, lint and run tests
 create-wallet: build ## Generate a private 24-word seed file and print its receiving address
 	@umask 077; mkdir -p "$$STATE_DIR" && exec ./target/release/btc-mining-lite create-wallet --network "$$NETWORK" --output "$$WALLET_FILE"
 
-run background: build
+.PHONY: config
+config: ## Create STATE_DIR/miner.json with the default CPU budget on first use
+	@sh scripts/init-miner-config.sh "$$STATE_DIR"
+
+run background: build config
 	@set -eu; umask 077; mkdir -p "$$STATE_DIR"; \
 	address=$${BTC_ADDRESS:-}; \
 	if [ -z "$$address" ] && [ -r "$$WALLET_FILE" ]; then address=$$(awk -F= '$$1 == "address" {print $$2; exit}' "$$WALLET_FILE"); fi; \
 	if [ -z "$$address" ]; then echo 'Set BTC_ADDRESS or run make create-wallet first.' >&2; exit 2; fi; \
-	set -- --network "$$NETWORK" --address "$$address" --cores "$$CORES" --cpu-percent "$$CPU_PERCENT" --log-file "$$LOG_FILE"; \
+	set -- --network "$$NETWORK" --address "$$address" --log-file "$$LOG_FILE"; \
 	if [ -n "$${RPC_URL:-}" ]; then set -- "$$@" --rpc-url "$$RPC_URL"; fi; \
 	if [ -n "$${COOKIE:-}" ]; then set -- "$$@" --cookie "$$COOKIE"; \
 	elif [ "$$NETWORK" = mainnet ] && [ -d "$$STATE_DIR/node" ] && [ -z "$${RPC_URL:-}$${BTC_RPC_USER:-}$${BTC_RPC_PASSWORD:-}" ]; then set -- "$$@" --cookie "$$STATE_DIR/node/.cookie"; fi; \
@@ -44,12 +46,12 @@ logs: ## Follow the miner log across rotation
 	@tail -F "$$LOG_FILE"
 
 .PHONY: solo
-solo: build ## Start a local pruned mainnet node, wallet and solo dashboard in one command
+solo: build config ## Start a local pruned mainnet node, wallet and solo dashboard in one command
 	@sh scripts/solo.sh
 
 .PHONY: docker-up docker-stat docker-down
-docker-up: ## Start the Docker node and miner with the project data directory
-	@umask 077; mkdir -p "$$STATE_DIR/node" && docker compose up -d --build --wait
+docker-up: config ## Start the Docker node and miner with the project data directory
+	@umask 077; mkdir -p "$$STATE_DIR/node" && BTC_BUDGET_REVISION=$$(cksum < "$$STATE_DIR/miner.json") docker compose up -d --build --wait
 
 docker-stat: ## Attach to the miner dashboard (detach with Ctrl+P then Ctrl+Q)
 	@docker compose attach --detach-keys=ctrl-p,ctrl-q miner

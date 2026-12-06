@@ -18,12 +18,14 @@ COPY --chmod=755 scripts/docker-as-owner.sh /usr/local/bin/docker-as-owner
 ENTRYPOINT ["docker-as-owner"]
 
 FROM runtime AS node
+COPY --chmod=755 scripts/node-health.sh /usr/local/bin/node-health
 RUN --mount=from=core-download,source=/,target=/download \
     tar -xzf /download/core.tar.gz -C /usr/local --strip-components=1 \
         bitcoin-32.1/bin/bitcoind bitcoin-32.1/bin/bitcoin-cli bitcoin-32.1/libexec/bitcoin-node
 WORKDIR /data/node
 
 FROM runtime AS miner
+COPY --chmod=755 scripts/init-miner-config.sh /usr/local/bin/init-miner-config
 COPY --from=build /src/target/release/btc-mining-lite /usr/local/bin/
 COPY --chmod=755 scripts/docker-miner.sh /usr/local/bin/docker-miner
 WORKDIR /data

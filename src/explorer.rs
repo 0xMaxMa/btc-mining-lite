@@ -1,3 +1,4 @@
+use crate::node_usage::{Source, Usage};
 use crate::{display::Update, rpc::Rpc};
 use bitcoin::BlockHash;
 use chrono::Utc;
@@ -64,6 +65,7 @@ pub struct Mempool {
 pub struct Explorer {
     recent: Vec<BlockStats>,
     pool: Option<Mempool>,
+    pub usage: Usage,
 }
 
 impl Explorer {
@@ -89,6 +91,7 @@ impl Explorer {
 // Explorer requests have their own thread so a slow stats query never holds up submitblock.
 pub fn observe(
     rpc: &Rpc,
+    mut source: Option<Source>,
     requests: Receiver<(u32, BlockHash)>,
     updates: Sender<Update>,
     stopping: &AtomicBool,
@@ -126,6 +129,7 @@ pub fn observe(
             .send(Update::Explorer(Explorer {
                 recent: recent.clone(),
                 pool,
+                usage: source.as_mut().map(Source::sample).unwrap_or_default(),
             }))
             .is_err()
         {
