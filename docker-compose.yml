@@ -45,6 +45,11 @@ services:
       BITCOIN_CHAIN: ${BITCOIN_CHAIN:-main}
       CORES: "${CORES:-}"
       CPU_PERCENT: "${CPU_PERCENT:-}"
+      GPU: "${GPU:-}"
+      GPU_BATCH_SIZE: "${GPU_BATCH_SIZE:-}"
+      GPU_THREADS: "${GPU_THREADS:-}"
+      GPU_PERCENT: "${GPU_PERCENT:-}"
+      BTC_MAC_HOST_GPU: "${BTC_MAC_HOST_GPU:-}"
       BTC_COMPOSE_MINER: "1"
       BTC_ADDRESS: ${BTC_ADDRESS:-}
     volumes:

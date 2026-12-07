@@ -2,6 +2,7 @@ mod budget;
 mod dashboard;
 mod display;
 mod explorer;
+mod gpu;
 mod host;
 mod mining;
 mod node_usage;
@@ -69,7 +70,16 @@ struct Args {
     /// Target CPU duty cycle per worker (1-100)
     #[arg(long, value_parser = clap::value_parser!(u8).range(1..=100))]
     cpu_percent: Option<u8>,
-    /// CPU budget configuration (default: STATE_DIR/miner.json, with STATE_DIR defaulting to ./datadir)
+    /// Enable GPU hashing alongside CPU workers
+    #[arg(long, num_args = 0..=1, default_missing_value = "true")]
+    gpu: Option<bool>,
+    /// Logical nonce attempts per GPU dispatch
+    #[arg(long, alias = "gpu-threads")]
+    gpu_batch_size: Option<u32>,
+    /// GPU dispatch duty cycle (1-100)
+    #[arg(long)]
+    gpu_percent: Option<u8>,
+    /// Miner budget configuration (default: STATE_DIR/miner.json, with STATE_DIR defaulting to ./datadir)
     #[arg(long)]
     config: Option<PathBuf>,
     #[arg(long, value_enum, default_value_t = Chain::Mainnet)]
@@ -324,8 +334,14 @@ fn main() -> Result<()> {
         return Ok(());
     }
     let address = args.address.as_deref().context("specify --address")?;
-    let (cores, cpu_percent) =
-        budget::resolve(args.config.as_deref(), args.cores, args.cpu_percent)?;
+    let (cores, cpu_percent, gpu_budget) = budget::resolve(
+        args.config.as_deref(),
+        args.cores,
+        args.cpu_percent,
+        args.gpu,
+        args.gpu_batch_size,
+        args.gpu_percent,
+    )?;
     let (network, chain, port, subdir) = args.network.info();
     let payout = Address::from_str(address)?
         .require_network(network)?
@@ -344,6 +360,20 @@ fn main() -> Result<()> {
     let log = args.log_file.as_deref().map(LogFile::open).transpose()?;
     let settings = format!("{cores} × {cpu_percent}% CPU");
     let mut ui = Display::new(args.plain, log, settings.clone(), chain);
+    let gpu_device = if let Some(budget) = gpu_budget {
+        match gpu::open() {
+            Ok(device) => {
+                ui.set_gpu_status(true, &format!("{} · {budget}", device.name))?;
+                Some((device, budget))
+            }
+            Err(error) => {
+                ui.set_gpu_status(false, &format!("{error:#}"))?;
+                None
+            }
+        }
+    } else {
+        None
+    };
     let shared = Arc::new(Shared::new());
     let signal = shared.clone();
     ctrlc::set_handler(move || signal.stopping.store(true, Relaxed))?;
@@ -362,6 +392,15 @@ fn main() -> Result<()> {
             scope.spawn(move || mining::worker(shared, cpu, tx));
         }
         let (updates, events) = mpsc::channel();
+        let gpu_active = gpu_device.is_some();
+        if let Some((device, budget)) = gpu_device {
+            let (shared, tx, updates) = (&*shared, tx.clone(), updates.clone());
+            scope.spawn(move || {
+                if let Err(error) = mining::gpu_worker(shared, device, budget, tx) {
+                    let _ = updates.send(Update::GpuStopped(format!("{error:#}")));
+                }
+            });
+        }
         let (stats_tx, stats_rx) = mpsc::sync_channel(1);
         let stats_updates = updates.clone();
         scope.spawn(|| {
@@ -369,7 +408,11 @@ fn main() -> Result<()> {
         });
         let coordinator =
             scope.spawn(|| coordinate(&args, &rpc, &payout, &shared, rx, updates, stats_tx));
-        let displayed = ui.monitor(events, &shared.hashes);
+        let displayed = ui.monitor(
+            events,
+            &shared.hashes,
+            gpu_active.then_some(&shared.gpu_hashes),
+        );
         shared.stopping.store(true, Relaxed);
         let coordinated = coordinator.join().expect("RPC coordinator panicked");
         displayed.and(coordinated)
@@ -381,7 +424,7 @@ fn main() -> Result<()> {
         "STOP",
         &format!(
             "{} hashes · {} accepted · {} rejected",
-            shared.hashes.load(Relaxed),
+            shared.hashes.load(Relaxed) + shared.gpu_hashes.load(Relaxed),
             ui.accepted,
             ui.rejected
         ),

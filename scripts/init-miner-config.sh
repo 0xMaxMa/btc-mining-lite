@@ -11,7 +11,10 @@ trap 'rm -f "$tmp"' EXIT
 cat > "$tmp" <<'JSON'
 {
   "CORES": 1,
-  "CPU_PERCENT": 25
+  "CPU_PERCENT": 25,
+  "GPU": false,
+  "GPU_BATCH_SIZE": 4096,
+  "GPU_PERCENT": 10
 }
 JSON
 ln "$tmp" "$file" || [ -f "$file" ]

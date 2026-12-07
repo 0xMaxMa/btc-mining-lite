@@ -3,6 +3,7 @@ use sysinfo::{MemoryRefreshKind, System};
 
 pub struct Host {
     system: Option<System>,
+    gpu: String,
 }
 
 impl Host {
@@ -12,7 +13,10 @@ impl Host {
             // CPU utilization is computed from two samples of the OS counters.
             sys.refresh_cpu_usage();
         }
-        Self { system }
+        Self {
+            system,
+            gpu: crate::gpu::inventory(),
+        }
     }
 
     pub fn refresh(&mut self) {
@@ -46,23 +50,23 @@ impl Host {
 
     pub fn panel(&self, available: usize, rows: usize) -> Vec<String> {
         let Some(sys) = &self.system else {
-            return vec![self.summary()];
+            return vec![self.summary(), format!("GPU  {}", self.gpu)];
         };
         let cpu = sys.global_cpu_usage();
         let ram = 100.0 * sys.used_memory() as f32 / sys.total_memory().max(1) as f32;
         let width = available.saturating_sub(27).clamp(4, 30);
-        let mut lines = vec![
-            format!("  CPU {} {:5.1}%", meter(cpu, width, false), cpu),
-            format!("  RAM {} {}", meter(ram, width, true), memory(sys)),
-        ];
-        let columns = (available / 18).clamp(1, 8);
-        let capacity = columns * rows.saturating_sub(2);
+        let mut lines = vec![format!("CPU  {} {:5.1}%", meter(cpu, width, false), cpu)];
+        // Five spaces of indent, 13 columns per core, three spaces between cells.
+        let columns = (available.saturating_sub(2) / 16).clamp(1, 8);
+        let capacity = columns * rows.saturating_sub(3);
         let mut entries: Vec<_> = sys.cpus().iter().enumerate().collect();
         if entries.len() > capacity {
             entries.sort_by(|a, b| b.1.usage().total_cmp(&a.1.usage()));
             entries.truncate(capacity);
             entries.sort_by_key(|entry| entry.0);
-            lines[0].push_str(" · busiest");
+            if capacity > 0 {
+                lines[0].push_str(" · busiest");
+            }
         }
         for row in entries.chunks(columns) {
             let cells: Vec<_> = row
@@ -72,8 +76,10 @@ impl Host {
                     format!("{id:>2} {} {:3.0}%", meter(usage, 5, false), usage)
                 })
                 .collect();
-            lines.push(format!("  {}", cells.join("   ")));
+            lines.push(format!("     {}", cells.join("   ")));
         }
+        lines.push(format!("RAM  {} {}", meter(ram, width, true), memory(sys)));
+        lines.push(format!("GPU  {}", self.gpu));
         lines
     }
 }

@@ -8,3 +8,7 @@
 !scripts/docker-miner.sh
 !scripts/node-health.sh
 !scripts/init-miner-config.sh
+!src/gpu/
+!src/gpu/*.rs
+!src/gpu/hash.kernel
+!src/gpu/hash.ptx

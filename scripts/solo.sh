@@ -55,6 +55,10 @@ fi
 set -- "$miner" --config "$STATE_DIR/miner.json" --network mainnet --address "$address" --cookie "$node/.cookie" --log-file "$LOG_FILE"
 if [ -n "${CORES:-}" ]; then set -- "$@" --cores "$CORES"; fi
 if [ -n "${CPU_PERCENT:-}" ]; then set -- "$@" --cpu-percent "$CPU_PERCENT"; fi
+if [ -n "${GPU:-}" ]; then set -- "$@" "--gpu=$GPU"; fi
+batch_size=${GPU_BATCH_SIZE:-${GPU_THREADS:-}}
+if [ -n "$batch_size" ]; then set -- "$@" --gpu-batch-size "$batch_size"; fi
+if [ -n "${GPU_PERCENT:-}" ]; then set -- "$@" --gpu-percent "$GPU_PERCENT"; fi
 if command -v tmux >/dev/null; then
     if ! tmux has-session -t "=$session" 2>/dev/null; then
         tmux new-session -d -s "$session" -n miner -c "$PWD" "$@"

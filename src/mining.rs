@@ -249,6 +249,7 @@ impl Cursor {
 pub struct Shared {
     pub job: Mutex<Option<Arc<Job>>>,
     pub hashes: AtomicU64,
+    pub gpu_hashes: AtomicU64,
     pub stopping: AtomicBool,
     extra: AtomicU64,
 }
@@ -258,6 +259,7 @@ impl Shared {
         Self {
             job: Mutex::default(),
             hashes: AtomicU64::new(0),
+            gpu_hashes: AtomicU64::new(0),
             stopping: AtomicBool::new(false),
             extra: AtomicU64::new(rand::random()),
         }
@@ -307,6 +309,69 @@ pub fn worker(shared: &Shared, cpu: u8, results: Sender<Solution>) {
             .mul_f64(f64::from(100 - cpu) / f64::from(cpu));
         thread::sleep(rest);
     }
+}
+
+pub fn gpu_worker(
+    shared: &Shared,
+    mut device: crate::gpu::Device,
+    budget: crate::budget::GpuBudget,
+    results: Sender<Solution>,
+) -> Result<()> {
+    let mut current: Option<(Arc<Job>, Cursor)> = None;
+    while !shared.stopping.load(Relaxed) {
+        let job = shared.job.lock().unwrap().clone();
+        let Some(job) = job.filter(|j| !j.solved.load(Relaxed)) else {
+            current = None;
+            thread::sleep(Duration::from_millis(50));
+            continue;
+        };
+        if current.as_ref().is_none_or(|(old, cursor)| {
+            !Arc::ptr_eq(old, &job) || cursor.next > u64::from(job.last)
+        }) {
+            current = Some((job.clone(), job.cursor(shared.extra.fetch_add(1, Relaxed))));
+        }
+        let (_, cursor) = current.as_mut().unwrap();
+        let start = cursor.next;
+        let count = (u64::from(job.last) + 1 - start).min(u64::from(budget.batch_size)) as u32;
+        let input = crate::gpu::input(&cursor.header, &job.target, start as u32, count);
+        let began = Instant::now();
+        let hit = device.search(&input)?;
+        shared.gpu_hashes.fetch_add(u64::from(count), Relaxed);
+        if let Some(offset) = hit {
+            ensure!(offset < count, "GPU returned an out-of-range nonce");
+            if shared
+                .job
+                .lock()
+                .unwrap()
+                .as_ref()
+                .is_some_and(|j| Arc::ptr_eq(j, &job))
+            {
+                // Use the same CPU verification and single-winner flag as CPU workers.
+                cursor.next = start + u64::from(offset);
+                if let Some(solution) = cursor.attempt(&job) {
+                    results.send(solution)?;
+                } else {
+                    ensure!(
+                        job.solved.load(Relaxed),
+                        "GPU returned an invalid proof of work"
+                    );
+                }
+            }
+        }
+        cursor.next = start + u64::from(count);
+        let rest = began
+            .elapsed()
+            .mul_f64(f64::from(100 - budget.percent) / f64::from(budget.percent));
+        let deadline = Instant::now() + rest;
+        while Instant::now() < deadline && !shared.stopping.load(Relaxed) {
+            thread::sleep(
+                deadline
+                    .saturating_duration_since(Instant::now())
+                    .min(Duration::from_millis(50)),
+            );
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]

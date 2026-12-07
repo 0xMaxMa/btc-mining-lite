@@ -1,6 +1,6 @@
 # btc-mining-lite
 
-CLI ภาษา Rust สำหรับขุด Bitcoin แบบ solo ด้วย CPU โปรแกรมขอ block template จาก Bitcoin Core สร้าง coinbase สำหรับที่อยู่รับรางวัล ใส่ธุรกรรมตามลำดับใน template และส่งบล็อกที่ผ่าน proof of work กลับด้วย `submitblock` การทดลองบน regtest เห็นผลได้เร็ว ส่วนโอกาสพบบล็อกบน mainnet ด้วย CPU เครื่องเดียวต่ำมาก
+CLI ภาษา Rust สำหรับขุด Bitcoin แบบ solo ด้วย CPU และเปิด GPU ให้ช่วยขุดได้ โปรแกรมขอ block template จาก Bitcoin Core สร้าง coinbase สำหรับที่อยู่รับรางวัล ใส่ธุรกรรมตามลำดับใน template และส่งบล็อกที่ผ่าน proof of work กลับด้วย `submitblock` การทดลองบน regtest เห็นผลได้เร็ว ส่วนโอกาสพบบล็อกบน mainnet ด้วย CPU เครื่องเดียวต่ำมาก
 
 ## ขุด solo บนเครื่องเดียว
 
@@ -100,6 +100,37 @@ tail -F ./miner.log
 - `--background` บน macOS/Linux แสดง PID แล้วคืน terminal ปิด terminal ได้ หยุดด้วย `kill -TERM <PID>` ตามคำสั่งที่โปรแกรมพิมพ์ Ctrl+C ใน `tail` จะหยุดเฉพาะการดู log
 - Log มีเวลามาตรฐาน UTC บันทึกการเปลี่ยนงาน การส่งบล็อก และสถิติ CPU/RAM ของเครื่องพร้อมอัตราแฮชทุก 30 วินาที โหมดไฟล์เก็บ log ปัจจุบันและไฟล์ย้อนหลัง `.1` ขนาดประมาณไฟล์ละ 8 MiB ถ้าไม่ได้ระบุชื่อไฟล์ในโหมดเบื้องหลัง โปรแกรมใช้ `btc-mining-lite.log` ในไดเรกทอรีปัจจุบัน
 - `--plain` แสดง log แบบบรรทัดสำหรับ pipe หรือ service manager โปรแกรมเลือกโหมดนี้อัตโนมัติเมื่อ stderr ถูก redirect
+
+## ขุดด้วย CPU และ GPU เบื้องหลัง
+
+GPU เป็นตัวเลือกเสริม CPU และ GPU ขอ extra nonce คนละค่าจากตัวนับเดียวกัน เมื่อ GPU พบคำตอบ โปรแกรมตรวจ hash ซ้ำบน CPU ก่อนส่งบล็อก กล่อง SYSTEM แสดงรุ่น GPU และจำนวนคอร์ที่ตรวจได้ บน Docker Desktop ของ Mac เมื่อเปิดผ่าน Make จะแสดงการ์ดของเครื่องพร้อมป้าย Mac ส่วน SOLO MINER แสดงสถานะ GPU ตลอดเวลา เมื่อเปิดสำเร็จจะแสดงรุ่นการ์ดและ hashrate แยก CPU/GPU เมื่อปิดจะแสดงเหตุผล ไฟล์ config เดิมที่มีเฉพาะค่า CPU ใช้ต่อได้
+
+| เครื่อง | คำสั่ง | ทำงานเบื้องหลัง |
+| --- | --- | --- |
+| Windows + NVIDIA เช่น GT 1030 | `make docker-up-gpu` | Compose รันแบบ detached ดูด้วย `make docker-stat` แล้วออกด้วย Ctrl+P ตามด้วย Ctrl+Q |
+| Mac ที่รองรับ Metal | `make solo GPU=true` | เมื่อมี tmux ให้กด Ctrl+B ตามด้วย D เพื่อปล่อยให้ขุดต่อ |
+| Mac ที่เปิดโหนด native ไว้อยู่แล้ว | `make background GPU=true` | miner แยกจาก terminal และเขียนผลลง log |
+
+บน Mac ที่ใช้ Compose อยู่ ให้รัน `make docker-down` และรอให้โหนดปิดก่อนเปลี่ยนไปใช้ `make solo GPU=true` กับ datadir เดิม ส่วน Windows ใช้ Docker Desktop แบบ WSL2 และไดรเวอร์ NVIDIA สำหรับ Windows ที่รองรับ CUDA ใน WSL ตัว miner มี kernel สำหรับ Pascal (sm_61) มาด้วย การรันด้วย Docker ใช้ไดรเวอร์จากเครื่องโดยตรง [NVIDIA CUDA on WSL](https://docs.nvidia.com/cuda/archive/12.8.1/wsl-user-guide/index.html) · [Docker Desktop GPU](https://docs.docker.com/desktop/features/gpu/)
+
+สำหรับเครื่องที่ใช้ทำงานด้วย ให้เริ่มจากค่าด้านล่างใน `datadir/miner.json` โดยเก็บค่า CPU เดิมไว้ได้
+
+```json
+{
+  "CORES": 1,
+  "CPU_PERCENT": 25,
+  "GPU": true,
+  "GPU_BATCH_SIZE": 4096,
+  "GPU_PERCENT": 10
+}
+```
+
+- `GPU_BATCH_SIZE` กำหนดจำนวน nonce ต่อชุด (1–262144) โดยหนึ่ง GPU thread ลองหนึ่ง nonce ตัว GPU จัดตารางงานลงคอร์จริงเอง ชุดเล็กช่วยให้คืนคิวได้เร็ว ชื่อเดิม `GPU_THREADS` และ `--gpu-threads` ยังใช้ได้ หากแก้ JSON ให้ใช้เพียงชื่อเดียว
+- `GPU_PERCENT` กำหนดสัดส่วนเวลาส่งงานเฉลี่ย (1–100) เช่นที่ 10% ถ้าส่งงานและรอผลใช้เวลา 1 ms โปรแกรมจะพักประมาณ 9 ms ก่อนส่งชุดถัดไป ระหว่างชุด GPU อาจใช้งานสูงชั่วคราว ตัวเลข utilization ที่ระบบแสดงจึงอาจต่างจากค่านี้
+- ค่าเริ่มต้นคือปิด GPU เมื่อเปิดใช้จะเริ่มที่ 4,096 nonce ต่อชุด และ 10% ถ้าแอปที่ใช้กราฟิกยังกระตุก ลอง `GPU_PERCENT=5 GPU_BATCH_SIZE=1024` กับคำสั่งเปิด miner ใหม่ ค่าที่ระบุตอนรันมีสิทธิ์ก่อนค่าในไฟล์ ส่วน tmux ที่รันอยู่ต้องหยุด miner เดิมก่อนเปิดใหม่
+- เมื่อเปิด GPU โปรแกรมจะตรวจผล hash ของบล็อก genesis กับการ์ดที่เลือกก่อนเริ่ม หาก GPU ทำงานผิดพลาดจะบันทึก `GPU OFF` และ CPU ที่รันอยู่จะขุดต่อ ถ้า Docker เปิด container ที่ขอ GPU ไม่ได้ ให้ตรวจไดรเวอร์ WSL2 หรือรัน `make docker-up GPU=false` สำหรับโหมด CPU
+
+ไบนารีรองรับ `--gpu`, `--gpu-batch-size` และ `--gpu-percent` สำหรับทดสอบบนเครื่องที่มี GPU รัน `cargo test --locked gpu_matches_cpu_across_nonce_ranges -- --ignored` หากแก้ไฟล์ kernel ให้สร้าง PTX สำหรับ NVIDIA ใหม่ด้วย `sh scripts/build-ptx.sh` โดยใช้ Clang ที่รองรับ NVPTX (กำหนด `CLANG` ได้)
 
 ## เชื่อมต่อโหนด
 

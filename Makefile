@@ -5,12 +5,12 @@ STATE_DIR ?= $(CURDIR)/datadir
 WALLET_FILE ?= $(STATE_DIR)/wallet-$(NETWORK).txt
 LOG_FILE ?= $(STATE_DIR)/miner-$(NETWORK).log
 export NETWORK CORES CPU_PERCENT STATE_DIR WALLET_FILE LOG_FILE
-export BTC_ADDRESS RPC_URL COOKIE
+export BTC_ADDRESS RPC_URL COOKIE GPU GPU_BATCH_SIZE GPU_THREADS GPU_PERCENT
 
 .PHONY: help build check create-wallet run background logs
 help: ## Show commands and settings
 	@awk 'BEGIN {print "btc-mining-lite\n"} /^[a-z-]+:.*## / {split($$0, a, "## "); split(a[1], b, ":"); printf "  %-15s %s\n", b[1], a[2]}' "$(firstword $(MAKEFILE_LIST))"
-	@printf '\n  NETWORK=mainnet|testnet|testnet4|regtest   CPU defaults from STATE_DIR/miner.json (CORES and CPU_PERCENT override)\n  WALLET_FILE, BTC_ADDRESS, RPC_URL, COOKIE and LOG_FILE override defaults.\n  Example: make run CORES=2 CPU_PERCENT=20\n'
+	@printf '\n  NETWORK=mainnet|testnet|testnet4|regtest   CPU defaults from STATE_DIR/miner.json (CORES and CPU_PERCENT override)\n  WALLET_FILE, BTC_ADDRESS, RPC_URL, COOKIE and LOG_FILE override defaults.\n  GPU_BATCH_SIZE sets the maximum nonce attempts per GPU batch.\n  Example: make run CORES=2 CPU_PERCENT=20\n'
 
 build: ## Build the optimized CLI
 	@cargo build --release --locked
@@ -49,9 +49,13 @@ logs: ## Follow the miner log across rotation
 solo: build config ## Start a local pruned mainnet node, wallet and solo dashboard in one command
 	@sh scripts/solo.sh
 
-.PHONY: docker-up docker-stat docker-down
-docker-up: config ## Start the Docker node and miner with the project data directory
-	@umask 077; mkdir -p "$$STATE_DIR/node" && BTC_BUDGET_REVISION=$$(cksum < "$$STATE_DIR/miner.json") sh scripts/compose.sh up -d --build --wait
+.PHONY: docker-up docker-up-gpu docker-stat docker-down
+docker-up: ## Start the Docker node and miner with the project data directory
+docker-up-gpu: export GPU = true
+docker-up-gpu: gpu_compose_files = -f docker-compose.yml -f docker-compose.gpu.yml
+docker-up-gpu: ## Start CPU and NVIDIA GPU mining with Docker (Windows WSL2 or Linux)
+docker-up docker-up-gpu: config
+	@umask 077; mkdir -p "$$STATE_DIR/node" && BTC_BUDGET_REVISION=$$(cksum < "$$STATE_DIR/miner.json") sh scripts/compose.sh $(gpu_compose_files) up -d --build --wait
 
 docker-stat: ## Attach to the miner dashboard (detach with Ctrl+P then Ctrl+Q)
 	@sh scripts/compose.sh attach --detach-keys=ctrl-p,ctrl-q miner

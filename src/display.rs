@@ -74,6 +74,7 @@ pub enum Update {
     Known(String),
     Rejected(String),
     Retry(String),
+    GpuStopped(String),
     Explorer(Explorer),
 }
 
@@ -89,8 +90,10 @@ pub struct Display {
     last_sample: Instant,
     last_print: Instant,
     last_total: u64,
+    last_gpu: u64,
     history: VecDeque<f64>,
     settings: String,
+    gpu_status: String,
     pub accepted: u64,
     pub rejected: u64,
 }
@@ -115,8 +118,10 @@ impl Display {
             last_sample: now,
             last_print: now,
             last_total: 0,
+            last_gpu: 0,
             history: VecDeque::new(),
             settings,
+            gpu_status: "OFF · disabled in config".into(),
             accepted: 0,
             rejected: 0,
         }
@@ -144,7 +149,17 @@ impl Display {
         }
         Ok(())
     }
-    pub fn monitor(&mut self, events: Receiver<Update>, hashes: &AtomicU64) -> Result<()> {
+    pub fn set_gpu_status(&mut self, active: bool, message: &str) -> Result<()> {
+        self.gpu_status = format!("{} · {message}", if active { "ON" } else { "OFF" });
+        self.event(if active { "GPU" } else { "GPU OFF" }, message)
+    }
+
+    pub fn monitor(
+        &mut self,
+        events: Receiver<Update>,
+        hashes: &AtomicU64,
+        mut gpu: Option<&AtomicU64>,
+    ) -> Result<()> {
         let mut state = "CONNECTING";
         let mut work = None;
         loop {
@@ -157,6 +172,10 @@ impl Display {
                     state = "SYNCING";
                     work = None;
                     self.sync = Some(progress);
+                }
+                Ok(Update::GpuStopped(reason)) => {
+                    gpu = None;
+                    self.set_gpu_status(false, &reason)?;
                 }
                 Ok(Update::Explorer(snapshot)) => self.explorer = snapshot,
                 Ok(Update::Mining { candidate, new_tip }) => {
@@ -190,19 +209,33 @@ impl Display {
                 Err(RecvTimeoutError::Disconnected) => break,
                 Err(RecvTimeoutError::Timeout) => {}
             }
-            self.sample(hashes.load(Relaxed), state, work)?;
+            self.sample(
+                hashes.load(Relaxed),
+                gpu.map(|g| g.load(Relaxed)),
+                state,
+                work,
+            )?;
         }
         Ok(())
     }
 
-    fn sample(&mut self, total: u64, state: &str, work: Option<Candidate>) -> Result<()> {
+    fn sample(
+        &mut self,
+        total: u64,
+        gpu: Option<u64>,
+        state: &str,
+        work: Option<Candidate>,
+    ) -> Result<()> {
         let now = Instant::now();
         let dt = now.duration_since(self.last_sample);
         if dt < Duration::from_secs(1) {
             return Ok(());
         }
         self.host.refresh();
-        let rate = (total - self.last_total) as f64 / dt.as_secs_f64();
+        let cpu_rate = (total - self.last_total) as f64 / dt.as_secs_f64();
+        let gpu_rate = gpu.map(|count| (count - self.last_gpu) as f64 / dt.as_secs_f64());
+        self.last_gpu = gpu.unwrap_or_default();
+        let rate = cpu_rate + gpu_rate.unwrap_or_default();
         self.last_total = total;
         self.last_sample = now;
         if self.history.len() == 24 {
@@ -223,11 +256,16 @@ impl Display {
             .map(SyncProgress::summary)
             .or_else(|| work.map(|c| c.summary()))
             .unwrap_or_else(|| "waiting".into());
-        let speed = if rate >= 1e6 {
-            format!("{:.2} MH/s", rate / 1e6)
-        } else {
-            format!("{:.2} kH/s", rate / 1e3)
+        let format_rate = |rate: f64| {
+            if rate >= 1e6 {
+                format!("{:.2} MH/s", rate / 1e6)
+            } else {
+                format!("{:.2} kH/s", rate / 1e3)
+            }
         };
+        let speed = format_rate(rate);
+        let split =
+            gpu_rate.map(|g| format!("CPU {} · GPU {}", format_rate(cpu_rate), format_rate(g)));
         if self.panel {
             let (rows, cols) = console::Term::stderr().size();
             let dashboard = Dashboard {
@@ -237,6 +275,8 @@ impl Display {
                 state,
                 speed: &speed,
                 graph: &graph,
+                split: split.as_deref(),
+                gpu_status: &self.gpu_status,
                 settings: &self.settings,
                 uptime: &uptime,
                 accepted: self.accepted,
@@ -259,7 +299,10 @@ impl Display {
                 "STATUS",
                 &format!(
                     "{state} | {job} | {speed} | {} | {} | {} accepted · {} rejected | {uptime}",
-                    self.settings,
+                    split.as_ref().map_or_else(
+                        || self.settings.clone(),
+                        |s| format!("{} | {s}", self.settings)
+                    ),
                     self.host.summary(),
                     self.accepted,
                     self.rejected

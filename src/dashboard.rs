@@ -67,6 +67,8 @@ pub struct Dashboard<'a> {
     pub state: &'a str,
     pub speed: &'a str,
     pub graph: &'a str,
+    pub split: Option<&'a str>,
+    pub gpu_status: &'a str,
     pub settings: &'a str,
     pub uptime: &'a str,
     pub accepted: u64,
@@ -144,19 +146,23 @@ impl Dashboard<'_> {
                 "Waiting for a block template".into()
             }],
         };
-        let mining = vec![
+        let mut mining = vec![
             format!(
                 "{}   {}",
                 style(self.speed).for_stderr().color256(119).bold(),
                 style(self.graph).for_stderr().color256(78)
             ),
             format!("Workers   {}", self.settings),
+            format!("GPU {}", self.gpu_status),
             format!(
                 "Blocks    {} accepted · {} rejected",
                 self.accepted, self.rejected
             ),
             format!("Uptime    {}", self.uptime),
         ];
+        if let Some(split) = self.split {
+            mining.push(split.to_owned());
+        }
         let recent: Vec<_> = self
             .explorer
             .recent_lines()
@@ -167,16 +173,21 @@ impl Dashboard<'_> {
         let paired_history = width >= 70 && rows < 27;
         let history_height = (HISTORY_ROWS + 2) * if paired_history { 1 } else { 2 };
         let upper_height = rows.saturating_sub(1 + history_height);
-        if width < 70 || upper_height < 8 + node.len().max(candidate.len()) {
+        if width < 70 || upper_height < 4 + mining.len() + node.len().max(candidate.len()) {
             // Short terminals retain every category, with compact rows in each panel.
-            let host = vec![
-                self.host.summary(),
+            let host_width = if width >= 70 { left } else { width };
+            let mut host = self.host.panel(host_width.saturating_sub(4), 3);
+            host.extend([
+                format!("Miner GPU {}", self.gpu_status),
                 format!("{} · {} · {}", self.speed, self.settings, self.uptime),
                 format!(
                     "Blocks    {} accepted · {} rejected",
                     self.accepted, self.rejected
                 ),
-            ];
+            ]);
+            if let Some(split) = self.split {
+                host.push(split.to_owned());
+            }
             let compact = vec![
                 self.sync
                     .map(SyncProgress::summary)
@@ -189,11 +200,11 @@ impl Dashboard<'_> {
             ];
             if width >= 70 {
                 lines.extend(pair(
-                    card("SYSTEM / MINER", 73, left, 4, &host),
-                    card("NODE / CANDIDATE", 111, right, 4, &compact),
+                    card("SYSTEM / MINER", 73, left, host.len(), &host),
+                    card("NODE / CANDIDATE", 111, right, host.len(), &compact),
                 ));
-            } else if upper_height >= 11 {
-                lines.extend(card("SYSTEM / MINER", 73, width, 3, &host));
+            } else if upper_height >= host.len() + 8 {
+                lines.extend(card("SYSTEM / MINER", 73, width, host.len(), &host));
                 lines.extend(card("NODE / CANDIDATE", 111, width, 4, &compact));
             } else {
                 lines.extend(host.into_iter().chain(compact).take(upper_height));
