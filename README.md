@@ -32,7 +32,9 @@ make docker-up
 
 บน Windows ที่ใช้ Docker Desktop กับ Cygwin หรือ Git Bash ใช้คำสั่งเดียวกันได้ Make จะสร้างไดเรกทอรีด้วยพาธของ shell แล้วส่งพาธแบบ `C:/...` ให้ Docker Compose หากใช้รุ่นเดิมแล้วพบ `bind source path does not exist: /cygdrive/...` ให้รัน `make docker-up STATE_DIR=./datadir` จากไดเรกทอรีโปรเจกต์เพื่อใช้ข้อมูลเดิม
 
-Compose อ่านค่า worker จาก `./datadir/miner.json` เปลี่ยนค่าเฉพาะการรันครั้งนี้ได้ด้วย `make docker-up CORES=2 CPU_PERCENT=20` หรือรัน Docker Compose โดยตรงจากไดเรกทอรีโปรเจกต์
+`make docker-up` อ่าน `./datadir/miner.json` ทุกครั้ง บน Windows (WSL2) และ Linux ที่มี NVIDIA ให้ตั้ง `"GPU": true` เพื่อขุดด้วย CPU และ GPU พร้อมกัน หรือ `"GPU": false` เพื่อขุดด้วย CPU อย่างเดียว ค่าเริ่มต้นคือ `false` หลังแก้ไฟล์ให้รัน `make docker-up` อีกครั้ง แล้วดูสถานะและอัตราแฮชใน `make docker-stat`
+
+เปลี่ยนค่าเฉพาะครั้งนี้ได้ เช่น `make docker-up CORES=2 CPU_PERCENT=20` สำหรับการเรียก Compose โดยตรง ตัวอย่างนี้ใช้ CPU ส่วนการเปิด NVIDIA GPU โดยตรงต้องระบุทั้ง `-f docker-compose.yml -f docker-compose.gpu.yml` และเปิด GPU ใน config
 
 ```sh
 (umask 077 && mkdir -p ./datadir/node)
@@ -107,7 +109,7 @@ GPU เป็นตัวเลือกเสริม CPU และ GPU ขอ
 
 | เครื่อง | คำสั่ง | ทำงานเบื้องหลัง |
 | --- | --- | --- |
-| Windows + NVIDIA เช่น GT 1030 | `make docker-up-gpu` | Compose รันแบบ detached ดูด้วย `make docker-stat` แล้วออกด้วย Ctrl+P ตามด้วย Ctrl+Q |
+| Windows WSL2 หรือ Linux + NVIDIA เมื่อเปิด `"GPU": true` | `make docker-up` | Compose รันแบบ detached ดูด้วย `make docker-stat` แล้วออกด้วย Ctrl+P ตามด้วย Ctrl+Q |
 | Mac ที่รองรับ Metal | `make solo GPU=true` | เมื่อมี tmux ให้กด Ctrl+B ตามด้วย D เพื่อปล่อยให้ขุดต่อ |
 | Mac ที่เปิดโหนด native ไว้อยู่แล้ว | `make background GPU=true` | miner แยกจาก terminal และเขียนผลลง log |
 
