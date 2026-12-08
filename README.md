@@ -4,7 +4,7 @@ CLI ภาษา Rust สำหรับขุด Bitcoin แบบ solo ด้�
 
 ## ขุด solo บนเครื่องเดียว
 
-จากไดเรกทอรีโปรเจกต์บน macOS/Linux ที่มี Rust 1.95 ขึ้นไปและ Make รันคำสั่งเดียว
+จากไดเรกทอรีโปรเจกต์บน macOS, Linux หรือ Windows (ดูหัวข้อ Windows ด้านล่าง) ที่มี Rust 1.95 ขึ้นไปและ Make รันคำสั่งเดียว
 
 ```sh
 make solo
@@ -19,6 +19,12 @@ Bitcoin Core เก็บไฟล์บล็อกแบบ pruned เป้�
 Dashboard แสดง `SYNCING` พร้อมความคืบหน้า เมื่อโหนดพร้อม CLI จะขอ template และเปลี่ยนเป็น `MINING` อัตโนมัติ ดู CPU/RAM, miner, candidate block, รางวัลรวมค่าธรรมเนียม, mempool, 5 บล็อกล่าสุด และ 5 เหตุการณ์ล่าสุดในหน้าเดียว ข้อมูลทั้งหมดมาจากเครื่องและโหนดของคุณ อัตราค่าธรรมเนียมในตารางใช้เปอร์เซ็นไทล์ที่ 50 ถ่วงน้ำหนักตามขนาดธุรกรรม [Bitcoin Core getblockstats](https://bitcoincore.org/en/doc/29.0.0/rpc/blockchain/getblockstats/)
 
 ใน tmux กด Ctrl+B แล้วกด D เพื่อออกโดยปล่อยให้รันต่อ กลับด้วย `tmux attach -t btc-mining-lite` กด Ctrl+C ใน dashboard เพื่อหยุดเฉพาะ miner ส่วนโหนดยังรันต่อเบื้องหลัง ใช้ `make stop` เพื่อหยุดทั้ง miner และโหนด คำสั่งนี้รอจน Bitcoin Core เขียนฐานข้อมูลเสร็จ ถ้าจะย้าย คัดลอก หรือ zip `./datadir/node` ให้รอจนขึ้น `Bitcoin Core stopped.` ก่อน
+
+### Windows
+
+รัน `make solo` และ `make stop` จาก Cygwin หรือ Git Bash เครื่องต้องมี Rust (rustup) พร้อม Visual Studio Build Tools ที่ rustup ขอให้ติดตั้ง และเรียก `cargo` จาก shell นั้นได้ `make solo` ดาวน์โหลด Bitcoin Core สำหรับ Windows (`bitcoin-32.1-win64.zip`) พร้อมตรวจ SHA-256 แล้วเริ่ม `bitcoind.exe` แบบซ่อนหน้าต่างเบื้องหลังด้วยลำดับความสำคัญต่ำกว่าปกติ ค่าโหนดเหมือน macOS/Linux
+
+บน Windows dashboard รันใน terminal ปัจจุบันเสมอ ไม่ใช้ tmux กด Ctrl+C หรือปิดหน้าต่างเพื่อหยุด miner ส่วนโหนดยังรันต่อจนสั่ง `make stop` ตัวขุด GPU เรียก CUDA ผ่านไดรเวอร์ NVIDIA ของ Windows โดยตรง จึงไม่ต้องให้ Docker หรือ WSL เข้าถึง GPU ส่วน dashboard ยังแสดง RAM และ Disk ของโหนดเป็น `n/a`
 
 ## รันด้วย Docker Compose
 

@@ -9,6 +9,42 @@ set -u
 mode=$1
 node=$(cd "$2/node" 2>/dev/null && pwd -P) || exit 0   # no data directory yet: nothing to protect
 same_dir() { [ "$(cd "$1" 2>/dev/null && pwd -P)" = "$node" ]; }
+warning="Two nodes on one data directory corrupt it, and Bitcoin Core's lock does not work across Docker Desktop."
+
+case "$(uname -s)" in
+    CYGWIN*|MSYS*|MINGW*)
+        # Cygwin's ps cannot see a native bitcoind.exe, and Docker Desktop reports mount paths in its own
+        # form, so ask Windows for the processes and Compose for this project's node container.
+        winnode=$(cygpath -am -- "$node")
+        case "$mode" in
+            docker)
+                helper=$(cygpath -aw -- "$(dirname "$0")/windows-node.ps1")
+                if ! pids=$(powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "$helper" \
+                    -Action find -DataDir "$winnode"); then
+                    echo "Could not check whether a Windows bitcoind uses $winnode. Run make stop first." >&2
+                    exit 1
+                fi
+                pids=$(printf '%s' "$pids" | tr -d '\r' | tr '\n' ' ')
+                if [ -n "${pids% }" ]; then
+                    echo "bitcoind (PID ${pids% }) on this PC already uses $winnode. Run make stop first." >&2
+                    echo "$warning" >&2
+                    exit 1
+                fi
+                ;;
+            native)
+                command -v docker >/dev/null 2>&1 || exit 0
+                ids=$(docker compose ps -aq node 2>/dev/null) || exit 0   # Docker not running
+                if [ -n "$ids" ]; then
+                    echo "The Compose node container of this project exists and uses $winnode." >&2
+                    echo "Run make docker-down first, so Docker cannot start that node again while this one runs." >&2
+                    echo "$warning" >&2
+                    exit 1
+                fi
+                ;;
+        esac
+        exit 0
+        ;;
+esac
 
 case "$mode" in
     docker)
@@ -16,8 +52,8 @@ case "$mode" in
             dir=$(ps -o args= -p "$pid" | tr ' ' '\n' | sed -n 's/^--*datadir=//p' | head -n 1)
             if [ -n "$dir" ] && same_dir "$dir"; then
                 echo "bitcoind (PID $pid) on this machine already uses $node." >&2
-                echo "Stop it first: bitcoin-cli -datadir=\"$node\" stop" >&2
-                echo "Two nodes on one data directory corrupt it, and Bitcoin Core's lock does not work across Docker Desktop." >&2
+                echo "Stop it first with make stop." >&2
+                echo "$warning" >&2
                 exit 1
             fi
         done || exit 1
@@ -33,7 +69,7 @@ case "$mode" in
                 if [ -n "$src" ] && { [ "$src" = "$node" ] || same_dir "$src"; }; then
                     echo "Container ${name#/} ($status) already uses $node." >&2
                     echo "Run make docker-down first, so Docker cannot start that node again while this one runs." >&2
-                    echo "Two nodes on one data directory corrupt it, and Bitcoin Core's lock does not work across Docker Desktop." >&2
+                    echo "$warning" >&2
                     exit 1
                 fi
             done || exit 1
