@@ -43,7 +43,23 @@ if [ "${1:-}" = up ] && [ "$nvidia_passthrough" = true ]; then
         ' < "$config_file")
     fi
     case "$requested" in
-        true) set -- -f docker-compose.yml -f docker-compose.gpu.yml "$@" ;;
+        true)
+            # Docker refuses to start a container that reserves a GPU it cannot provide, for example on a PC
+            # without an NVIDIA card or WSL driver. Try a throwaway miner first and fall back to CPU mining.
+            docker compose build miner
+            if probe=$(docker compose -f docker-compose.yml -f docker-compose.gpu.yml \
+                run --rm --no-deps -T --entrypoint true miner 2>&1); then
+                set -- -f docker-compose.yml -f docker-compose.gpu.yml "$@"
+            elif printf '%s\n' "$probe" | grep -qi -E 'nvidia|gpu'; then
+                reason=$(printf '%s\n' "$probe" | grep -i -E 'nvidia|gpu' | tail -n 1)
+                echo "GPU is on, but Docker cannot give the miner an NVIDIA GPU: $reason" >&2
+                echo 'Starting the miner on CPU only. For GPU mining install the NVIDIA driver with WSL support (Windows)' >&2
+                echo 'or the NVIDIA Container Toolkit (Linux), then run make docker-up again. Set "GPU": false to skip this check.' >&2
+            else
+                printf '%s\n' "$probe" >&2
+                exit 1
+            fi
+            ;;
         false) ;;
         *) echo 'GPU must be true or false' >&2; exit 2 ;;
     esac
