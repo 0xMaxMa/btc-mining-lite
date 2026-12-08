@@ -1,5 +1,13 @@
 .DEFAULT_GOAL := help
 
+# Every recipe needs sh and awk. make started from PowerShell or cmd has no POSIX shell and fails with a
+# CreateProcess error, so stop early with a clear message. Cygwin and Git Bash pass this check.
+ifeq ($(OS),Windows_NT)
+ifneq ($(shell sh -c "echo ok" 2>&1),ok)
+$(error This Makefile needs a POSIX shell. On Windows, run make from Cygwin or Git Bash, not PowerShell or cmd)
+endif
+endif
+
 NETWORK ?= mainnet
 STATE_DIR ?= $(CURDIR)/datadir
 WALLET_FILE ?= $(STATE_DIR)/wallet-$(NETWORK).txt
@@ -45,9 +53,12 @@ background: ## Start a detached miner and print its PID and stop command
 logs: ## Follow the miner log across rotation
 	@tail -F "$$LOG_FILE"
 
-.PHONY: solo
+.PHONY: solo stop
 solo: build config ## Start a local pruned mainnet node, wallet and solo dashboard in one command
 	@sh scripts/solo.sh
+
+stop: ## Stop the make solo miner and its Bitcoin Core node, and wait for Core to finish writing
+	@sh scripts/stop.sh
 
 .PHONY: docker-up docker-stat docker-down
 docker-up: config ## Start the Docker node and miner using the CPU and GPU settings in miner.json

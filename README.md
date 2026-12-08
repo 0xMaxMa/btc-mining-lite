@@ -18,19 +18,19 @@ Bitcoin Core เก็บไฟล์บล็อกแบบ pruned เป้�
 
 Dashboard แสดง `SYNCING` พร้อมความคืบหน้า เมื่อโหนดพร้อม CLI จะขอ template และเปลี่ยนเป็น `MINING` อัตโนมัติ ดู CPU/RAM, miner, candidate block, รางวัลรวมค่าธรรมเนียม, mempool, 5 บล็อกล่าสุด และ 5 เหตุการณ์ล่าสุดในหน้าเดียว ข้อมูลทั้งหมดมาจากเครื่องและโหนดของคุณ อัตราค่าธรรมเนียมในตารางใช้เปอร์เซ็นไทล์ที่ 50 ถ่วงน้ำหนักตามขนาดธุรกรรม [Bitcoin Core getblockstats](https://bitcoincore.org/en/doc/29.0.0/rpc/blockchain/getblockstats/)
 
-ใน tmux กด Ctrl+B แล้วกด D เพื่อออกโดยปล่อยให้รันต่อ กลับด้วย `tmux attach -t btc-mining-lite` กด Ctrl+C ใน dashboard เพื่อหยุด miner และสั่ง `bitcoin-cli -datadir="$PWD/datadir/node" stop` เพื่อหยุดโหนด หากใช้ไบนารีที่ดาวน์โหลดอัตโนมัติ คำสั่ง bitcoin-cli อยู่ใน `./datadir/bitcoin-32.1/bin/`
+ใน tmux กด Ctrl+B แล้วกด D เพื่อออกโดยปล่อยให้รันต่อ กลับด้วย `tmux attach -t btc-mining-lite` กด Ctrl+C ใน dashboard เพื่อหยุดเฉพาะ miner ส่วนโหนดยังรันต่อเบื้องหลัง ใช้ `make stop` เพื่อหยุดทั้ง miner และโหนด คำสั่งนี้รอจน Bitcoin Core เขียนฐานข้อมูลเสร็จ ถ้าจะย้าย คัดลอก หรือ zip `./datadir/node` ให้รอจนขึ้น `Bitcoin Core stopped.` ก่อน
 
 ## รันด้วย Docker Compose
 
 Compose รัน Bitcoin Core และ miner เป็นสอง container โดยใช้ `./datadir` บนเครื่องเดิม โหนดอ่าน chainstate จาก `./datadir/node` ส่วน miner ใช้ที่อยู่จาก `wallet-mainnet.txt` และเขียน `miner-mainnet.log` ลงในไดเรกทอรีเดียวกัน สำหรับการรันครั้งแรกบนไดเรกทอรีว่าง miner จะสร้างกระเป๋าให้เมื่อไม่ได้ตั้ง `BTC_ADDRESS`
 
-**เมื่อย้ายจาก `make solo` ให้หยุด miner ใน dashboard ด้วย Ctrl+C แล้วสั่ง `bitcoin-cli -datadir="$PWD/datadir/node" stop`** รอให้ Bitcoin Core ปิดเสร็จก่อนเปิด Compose เพื่อให้มีโหนดเพียงตัวเดียวเขียนฐานข้อมูลชุดนี้ เมื่อย้ายกลับให้ใช้ `make docker-down` ก่อน ไฟล์ `.lock` ของ Bitcoin Core กันโหนดตัวที่สองข้ามระหว่าง Mac กับ Linux VM ของ Docker Desktop ไม่ได้ ถ้าสองโหนดเขียนโฟลเดอร์เดียวกัน ฐานข้อมูลจะเสียและต้องซิงก์ใหม่ `make docker-up` จึงหยุดทันทีถ้ายังมี bitcoind บนเครื่องใช้ `./datadir/node` อยู่ และ `make solo` ไม่เริ่มโหนดถ้ายังมี container ที่ mount โฟลเดอร์นี้ ไม่ว่าจะรันอยู่หรือหยุดไว้ การตรวจฝั่ง `make solo` ทำได้เมื่อ Docker เปิดอยู่
+**เมื่อย้ายจาก `make solo` ให้รัน `make stop`** แล้วรอให้ Bitcoin Core ปิดเสร็จก่อนเปิด Compose เพื่อให้มีโหนดเพียงตัวเดียวเขียนฐานข้อมูลชุดนี้ เมื่อย้ายกลับให้ใช้ `make docker-down` ก่อน ไฟล์ `.lock` ของ Bitcoin Core กันโหนดตัวที่สองข้ามระหว่าง Mac กับ Linux VM ของ Docker Desktop ไม่ได้ ถ้าสองโหนดเขียนโฟลเดอร์เดียวกัน ฐานข้อมูลจะเสียและต้องซิงก์ใหม่ `make docker-up` จึงหยุดทันทีถ้ายังมี bitcoind บนเครื่องใช้ `./datadir/node` อยู่ และ `make solo` ไม่เริ่มโหนดถ้ายังมี container ที่ mount โฟลเดอร์นี้ ไม่ว่าจะรันอยู่หรือหยุดไว้ การตรวจฝั่ง `make solo` ทำได้เมื่อ Docker เปิดอยู่
 
 ```sh
 make docker-up
 ```
 
-บน Windows ที่ใช้ Docker Desktop กับ Cygwin หรือ Git Bash ใช้คำสั่งเดียวกันได้ Make จะสร้างไดเรกทอรีด้วยพาธของ shell แล้วส่งพาธแบบ `C:/...` ให้ Docker Compose หากใช้รุ่นเดิมแล้วพบ `bind source path does not exist: /cygdrive/...` ให้รัน `make docker-up STATE_DIR=./datadir` จากไดเรกทอรีโปรเจกต์เพื่อใช้ข้อมูลเดิม
+บน Windows ที่ใช้ Docker Desktop ให้รัน make จาก Cygwin หรือ Git Bash เพราะ Makefile ต้องใช้ sh และ awk ถ้ารันจาก PowerShell หรือ cmd จะหยุดพร้อมข้อความแจ้ง คำสั่งทั้งหมดใช้เหมือนกัน Make จะสร้างไดเรกทอรีด้วยพาธของ shell แล้วส่งพาธแบบ `C:/...` ให้ Docker Compose หากใช้รุ่นเดิมแล้วพบ `bind source path does not exist: /cygdrive/...` ให้รัน `make docker-up STATE_DIR=./datadir` จากไดเรกทอรีโปรเจกต์เพื่อใช้ข้อมูลเดิม
 
 `make docker-up` อ่าน `./datadir/miner.json` ทุกครั้ง บน Windows (WSL2) และ Linux ที่มี NVIDIA ให้ตั้ง `"GPU": true` เพื่อขุดด้วย CPU และ GPU พร้อมกัน หรือ `"GPU": false` เพื่อขุดด้วย CPU อย่างเดียว ค่าเริ่มต้นคือ `false` หลังแก้ไฟล์ให้รัน `make docker-up` อีกครั้ง แล้วดูสถานะและอัตราแฮชใน `make docker-stat`
 
