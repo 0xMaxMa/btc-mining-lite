@@ -24,7 +24,7 @@ Dashboard แสดง `SYNCING` พร้อมความคืบหน้�
 
 Compose รัน Bitcoin Core และ miner เป็นสอง container โดยใช้ `./datadir` บนเครื่องเดิม โหนดอ่าน chainstate จาก `./datadir/node` ส่วน miner ใช้ที่อยู่จาก `wallet-mainnet.txt` และเขียน `miner-mainnet.log` ลงในไดเรกทอรีเดียวกัน สำหรับการรันครั้งแรกบนไดเรกทอรีว่าง miner จะสร้างกระเป๋าให้เมื่อไม่ได้ตั้ง `BTC_ADDRESS`
 
-**เมื่อย้ายจาก `make solo` ให้หยุด miner ใน dashboard ด้วย Ctrl+C แล้วสั่ง `bitcoin-cli -datadir="$PWD/datadir/node" stop`** รอให้ Bitcoin Core ปิดเสร็จก่อนเปิด Compose เพื่อให้มีโหนดเพียงตัวเดียวเขียนฐานข้อมูลชุดนี้ เมื่อย้ายกลับให้ใช้ `make docker-down` ก่อน
+**เมื่อย้ายจาก `make solo` ให้หยุด miner ใน dashboard ด้วย Ctrl+C แล้วสั่ง `bitcoin-cli -datadir="$PWD/datadir/node" stop`** รอให้ Bitcoin Core ปิดเสร็จก่อนเปิด Compose เพื่อให้มีโหนดเพียงตัวเดียวเขียนฐานข้อมูลชุดนี้ เมื่อย้ายกลับให้ใช้ `make docker-down` ก่อน ไฟล์ `.lock` ของ Bitcoin Core กันโหนดตัวที่สองข้ามระหว่าง Mac กับ Linux VM ของ Docker Desktop ไม่ได้ ถ้าสองโหนดเขียนโฟลเดอร์เดียวกัน ฐานข้อมูลจะเสียและต้องซิงก์ใหม่ `make docker-up` จึงหยุดทันทีถ้ายังมี bitcoind บนเครื่องใช้ `./datadir/node` อยู่ และ `make solo` ไม่เริ่มโหนดถ้ายังมี container ที่ mount โฟลเดอร์นี้ ไม่ว่าจะรันอยู่หรือหยุดไว้ การตรวจฝั่ง `make solo` ทำได้เมื่อ Docker เปิดอยู่
 
 ```sh
 make docker-up

@@ -42,6 +42,7 @@ core_bin() {
 [ "$NETWORK" = mainnet ] || { echo 'make solo runs mainnet. For regtest use make run NETWORK=regtest.' >&2; exit 1; }
 bin=$(core_bin)
 mkdir -p "$node"
+sh "$(dirname "$0")/node-guard.sh" native "$STATE_DIR"
 if ! "$bin/bitcoin-cli" -datadir="$node" getblockcount >/dev/null 2>&1; then
     nice -n 12 "$bin/bitcoind" -datadir="$node" -daemonwait -prune=2048 -dbcache=256 -par=1 -listen=0 -disablewallet=1 -maxconnections=12
 fi

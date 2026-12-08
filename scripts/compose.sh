@@ -3,6 +3,7 @@ set -eu
 
 STATE_DIR=${STATE_DIR:-./datadir}
 config_file=$STATE_DIR/miner.json
+if [ "${1:-}" = up ]; then sh "$(dirname "$0")/node-guard.sh" docker "$STATE_DIR"; fi
 nvidia_passthrough=true
 case "$(uname -s)" in
     Darwin)
