@@ -53,7 +53,7 @@ impl Host {
             return vec![self.summary(), format!("GPU  {}", self.gpu)];
         };
         let cpu = sys.global_cpu_usage();
-        let ram = 100.0 * sys.used_memory() as f32 / sys.total_memory().max(1) as f32;
+        let ram = 100.0 * used_memory(sys) as f32 / sys.total_memory().max(1) as f32;
         let width = available.saturating_sub(27).clamp(4, 30);
         let mut lines = vec![format!("CPU  {} {:5.1}%", meter(cpu, width, false), cpu)];
         // Five spaces of indent, 13 columns per core, three spaces between cells.
@@ -88,9 +88,60 @@ fn memory(sys: &System) -> String {
     const GIB: f64 = (1u64 << 30) as f64;
     format!(
         "{:.1} / {:.1} GiB",
-        sys.used_memory() as f64 / GIB,
+        used_memory(sys) as f64 / GIB,
         sys.total_memory() as f64 / GIB
     )
+}
+
+/// RAM in use in bytes. On macOS this is active + wired pages, the same figure htop shows; it leaves out
+/// inactive pages and memory held by the compressor, so it reads lower than Activity Monitor's "Memory Used".
+fn used_memory(sys: &System) -> u64 {
+    #[cfg(target_os = "macos")]
+    if let Some(bytes) = mac::active_wired_bytes() {
+        return bytes;
+    }
+    sys.used_memory()
+}
+
+#[cfg(target_os = "macos")]
+mod mac {
+    use std::sync::OnceLock;
+
+    // Declared here because the libc bindings are deprecated in favour of the mach2 crate.
+    unsafe extern "C" {
+        fn mach_host_self() -> libc::mach_port_t;
+        fn host_statistics64(
+            host: libc::mach_port_t,
+            flavor: libc::host_flavor_t,
+            info: *mut libc::integer_t,
+            count: *mut libc::mach_msg_type_number_t,
+        ) -> libc::kern_return_t;
+    }
+
+    pub fn active_wired_bytes() -> Option<u64> {
+        // Keep one host port for the process: each mach_host_self() call adds a send right.
+        static HOST: OnceLock<libc::mach_port_t> = OnceLock::new();
+        // SAFETY: mach_host_self has no preconditions.
+        let host = *HOST.get_or_init(|| unsafe { mach_host_self() });
+        let mut stat = std::mem::MaybeUninit::<libc::vm_statistics64>::zeroed();
+        let mut count = libc::HOST_VM_INFO64_COUNT;
+        // SAFETY: stat holds HOST_VM_INFO64_COUNT integers and count says so; only read it on success.
+        let stat = unsafe {
+            if host_statistics64(
+                host,
+                libc::HOST_VM_INFO64,
+                stat.as_mut_ptr().cast(),
+                &mut count,
+            ) != libc::KERN_SUCCESS
+            {
+                return None;
+            }
+            stat.assume_init()
+        };
+        // SAFETY: sysconf has no preconditions.
+        let page = u64::try_from(unsafe { libc::sysconf(libc::_SC_PAGESIZE) }).ok()?;
+        Some((u64::from(stat.active_count) + u64::from(stat.wire_count)) * page)
+    }
 }
 
 pub fn meter(pct: f32, width: usize, ram: bool) -> String {
@@ -110,4 +161,22 @@ pub fn meter(pct: f32, width: usize, ram: bool) -> String {
         on,
         style("·".repeat(width - filled)).for_stderr().dim()
     )
+}
+
+#[cfg(all(test, target_os = "macos"))]
+mod tests {
+    use sysinfo::{MemoryRefreshKind, System};
+
+    #[test]
+    fn active_wired_fits_in_ram() {
+        let mut sys = System::new().unwrap();
+        sys.refresh_memory_specifics(MemoryRefreshKind::nothing().with_ram());
+        let used = super::mac::active_wired_bytes().unwrap();
+        assert!(
+            used > 0 && used <= sys.total_memory(),
+            "{used} of {}",
+            sys.total_memory()
+        );
+        eprintln!("active+wired {:.2} GiB", used as f64 / (1u64 << 30) as f64);
+    }
 }
