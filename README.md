@@ -22,7 +22,16 @@ Dashboard แสดง `SYNCING` พร้อมความคืบหน้�
 
 ### Windows
 
-รัน `make solo` และ `make stop` จาก Cygwin หรือ Git Bash เครื่องต้องมี Rust (rustup) พร้อม Visual Studio Build Tools ที่ rustup ขอให้ติดตั้ง และเรียก `cargo` จาก shell นั้นได้ `make solo` ดาวน์โหลด Bitcoin Core สำหรับ Windows (`bitcoin-32.1-win64.zip`) พร้อมตรวจ SHA-256 แล้วเริ่ม `bitcoind.exe` แบบซ่อนหน้าต่างเบื้องหลังด้วยลำดับความสำคัญต่ำกว่าปกติ ค่าโหนดเหมือน macOS/Linux
+รัน `make solo` และ `make stop` จาก Cygwin หรือ Git Bash เครื่องต้องมี Rust สำหรับ Windows (MSVC) Cygwin ไม่มีแพ็กเกจ Rust ที่ใช้ build โปรแกรม Windows ได้ จึงติดตั้งด้วย rustup ครั้งเดียว ทำใน PowerShell เพราะตัวติดตั้งถามคำถามและอาจขอสิทธิ์ admin
+
+```powershell
+curl.exe -sSfLo rustup-init.exe https://static.rust-lang.org/rustup/dist/x86_64-pc-windows-msvc/rustup-init.exe
+.\rustup-init.exe
+```
+
+ถ้ายังไม่มี Visual Studio ตัวติดตั้งจะเสนอให้ติดตั้งเครื่องมือที่จำเป็น (Visual Studio Community) ให้ตอบรับแล้วใช้การติดตั้งค่าเริ่มต้น ตรวจเงื่อนไขไลเซนส์ของ Visual Studio Community ก่อนใช้ในองค์กร จากนั้นปิดแล้วเปิด Cygwin ใหม่ และตรวจว่า `cargo --version` แสดงเวอร์ชัน [rustup บน Windows](https://rust-lang.github.io/rustup/installation/windows-msvc.html)
+
+ก่อนเปลี่ยนจาก Docker มาใช้ `make solo` ให้รัน `make docker-down` ก่อน `make solo` ดาวน์โหลด Bitcoin Core สำหรับ Windows (`bitcoin-32.1-win64.zip`) พร้อมตรวจ SHA-256 แล้วเริ่ม `bitcoind.exe` แบบซ่อนหน้าต่างเบื้องหลังด้วยลำดับความสำคัญต่ำกว่าปกติ ค่าโหนดเหมือน macOS/Linux
 
 บน Windows dashboard รันใน terminal ปัจจุบันเสมอ ไม่ใช้ tmux กด Ctrl+C หรือปิดหน้าต่างเพื่อหยุด miner ส่วนโหนดยังรันต่อจนสั่ง `make stop` ตัวขุด GPU เรียก CUDA ผ่านไดรเวอร์ NVIDIA ของ Windows โดยตรง จึงไม่ต้องให้ Docker หรือ WSL เข้าถึง GPU ส่วน dashboard ยังแสดง RAM และ Disk ของโหนดเป็น `n/a`
 
